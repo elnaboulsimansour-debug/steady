@@ -1,0 +1,50 @@
+name: Verify a release on clean Windows
+# Downloads the Setup.exe of a published release (the exact file testers get), checks its checksum, installs it
+# silently on a fresh Windows runner, checks the versions, and exports + reopens an MP4 with sound, a photo and a WAV.
+on:
+  release: { types: [published] }
+  workflow_dispatch:
+    inputs:
+      tag: { description: "Release tag, for example v1.0.0-beta.2", required: true }
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - name: Download the release
+        shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          $tag = "${{ github.event.release.tag_name || inputs.tag }}"
+          gh release download $tag --repo ${{ github.repository }} --dir rel
+          Get-ChildItem rel
+      - name: Checksums
+        shell: pwsh
+        run: |
+          Get-Content (Get-ChildItem rel\*-Checksums.txt)[0].FullName | ForEach-Object {
+            $h, $n = $_ -split "  ", 2
+            $got = (Get-FileHash "rel\$n" -Algorithm SHA256).Hash.ToLower()
+            if ($got -ne $h) { throw "checksum mismatch: $n" } else { "ok $n" } }
+      - name: Install silently (clean machine)
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem rel\*-Setup.exe)[0].FullName
+          Start-Process $setup -ArgumentList "/S", "/D=C:\SteadyTest" -Wait
+          if (!(Test-Path C:\SteadyTest\runtime\Steady.exe)) { Get-Content C:\SteadyTest\install-log.txt; throw "not installed" }
+      - name: Versions match (app, launcher, Setup, tag)
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.release.tag_name || inputs.tag }}".TrimStart("v")
+          $app = (& C:\SteadyTest\runtime\python.exe C:\SteadyTest\app\run.py --about).Split(" ")[0]
+          $exe = (Get-Item C:\SteadyTest\runtime\Steady.exe).VersionInfo.ProductVersion
+          "tag $tag / app $app / launcher $exe"
+          if ($app -ne $tag -or $exe -ne $tag) { throw "versions do not match" }
+      - name: Export and reopen an MP4 with sound, a photo and a WAV
+        shell: cmd
+        env: { QT_QPA_PLATFORM: offscreen }
+        run: C:\SteadyTest\runtime\python.exe C:\SteadyTest\app\tools\verify_install.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verify-log
+          path: C:/SteadyTest/install-log.txt
+          if-no-files-found: ignore

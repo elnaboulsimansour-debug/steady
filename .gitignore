@@ -1,0 +1,7 @@
+tools/footage/*.mp4
+tools/film/work/
+__pycache__/
+*.pyc
+.venv*/
+build/
+dist/

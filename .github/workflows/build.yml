@@ -1,0 +1,20 @@
+name: Build Steady.exe
+on: [workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Build the exe
+        shell: cmd
+        env:
+          STEADY_CI: "1"
+        run: call build-exe.bat
+      - name: Upload Steady-Windows.zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: Steady-Windows
+          path: Steady-Windows.zip
+          if-no-files-found: error

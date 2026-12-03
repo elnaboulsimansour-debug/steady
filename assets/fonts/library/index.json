@@ -1,0 +1,985 @@
+[
+ {
+  "file": "AbrilFatface_400Regular.ttf",
+  "family": "Abril Fatface",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "AlfaSlabOne_400Regular.ttf",
+  "family": "Alfa Slab One",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "AmaticSC_700Bold.ttf",
+  "family": "Amatic SC",
+  "category": "Script",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Amiri_700Bold.ttf",
+  "family": "Amiri",
+  "category": "Arabic",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "arabic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Anton_400Regular.ttf",
+  "family": "Anton",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "ArchivoBlack_400Regular.ttf",
+  "family": "Archivo Black",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "ArefRuqaa_700Bold.ttf",
+  "family": "Aref Ruqaa",
+  "category": "Arabic",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "arabic"
+  ]
+ },
+ {
+  "file": "Audiowide_400Regular.ttf",
+  "family": "Audiowide",
+  "category": "Tech",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Bangers_400Regular.ttf",
+  "family": "Bangers",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "BebasNeue_400Regular.ttf",
+  "family": "Bebas Neue",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "BigShouldersDisplay_800ExtraBold.ttf",
+  "family": "Big Shoulders Display",
+  "category": "Display",
+  "weight": 800,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "BlackOpsOne_400Regular.ttf",
+  "family": "Black Ops One",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Blaka_400Regular.ttf",
+  "family": "Blaka",
+  "category": "Arabic",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "arabic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "BowlbyOne_400Regular.ttf",
+  "family": "Bowlby One",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin"
+  ]
+ },
+ {
+  "file": "BungeeShade_400Regular.ttf",
+  "family": "Bungee Shade",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Bungee_400Regular.ttf",
+  "family": "Bungee",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Cairo_700Bold.ttf",
+  "family": "Cairo",
+  "category": "Arabic",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "arabic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Caveat_600SemiBold.ttf",
+  "family": "Caveat",
+  "category": "Script",
+  "weight": 600,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Changa_700Bold.ttf",
+  "family": "Changa",
+  "category": "Arabic",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "arabic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Cinzel_600SemiBold.ttf",
+  "family": "Cinzel",
+  "category": "Serif",
+  "weight": 600,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "ClimateCrisis_400Regular.ttf",
+  "family": "Climate Crisis",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Comfortaa_700Bold.ttf",
+  "family": "Comfortaa",
+  "category": "Sans",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "CormorantGaramond_600SemiBold.ttf",
+  "family": "Cormorant Garamond",
+  "category": "Serif",
+  "weight": 600,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "DMSans_500Medium.ttf",
+  "family": "DM Sans",
+  "category": "Sans",
+  "weight": 500,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "DMSerifDisplay_400Regular.ttf",
+  "family": "DM Serif Display",
+  "category": "Serif",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "DancingScript_600SemiBold.ttf",
+  "family": "Dancing Script",
+  "category": "Script",
+  "weight": 600,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "DelaGothicOne_400Regular.ttf",
+  "family": "Dela Gothic One",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "ElMessiri_700Bold.ttf",
+  "family": "El Messiri",
+  "category": "Arabic",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "arabic",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "FasterOne_400Regular.ttf",
+  "family": "Faster One",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Fraunces_700Bold.ttf",
+  "family": "Fraunces",
+  "category": "Serif",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "GreatVibes_400Regular.ttf",
+  "family": "Great Vibes",
+  "category": "Script",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Harmattan_700Bold.ttf",
+  "family": "Harmattan",
+  "category": "Arabic",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "arabic"
+  ]
+ },
+ {
+  "file": "Hind_600SemiBold.ttf",
+  "family": "Hind",
+  "category": "Devanagari",
+  "weight": 600,
+  "scripts": [
+   "latin",
+   "devanagari",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "HomemadeApple_400Regular.ttf",
+  "family": "Homemade Apple",
+  "category": "Script",
+  "weight": 400,
+  "scripts": [
+   "latin"
+  ]
+ },
+ {
+  "file": "JetBrainsMono_700Bold.ttf",
+  "family": "JetBrains Mono",
+  "category": "Tech",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Jura_700Bold.ttf",
+  "family": "Jura",
+  "category": "Sans",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Kalam_700Bold.ttf",
+  "family": "Kalam",
+  "category": "Devanagari",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "devanagari",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "KaushanScript_400Regular.ttf",
+  "family": "Kaushan Script",
+  "category": "Script",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Lalezar_400Regular.ttf",
+  "family": "Lalezar",
+  "category": "Arabic",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "arabic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Lexend_600SemiBold.ttf",
+  "family": "Lexend",
+  "category": "Sans",
+  "weight": 600,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "LibreBaskerville_400Regular.ttf",
+  "family": "Libre Baskerville",
+  "category": "Serif",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Lobster_400Regular.ttf",
+  "family": "Lobster",
+  "category": "Script",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Lora_500Medium.ttf",
+  "family": "Lora",
+  "category": "Serif",
+  "weight": 500,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "LuckiestGuy_400Regular.ttf",
+  "family": "Luckiest Guy",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Mada_700Bold.ttf",
+  "family": "Mada",
+  "category": "Arabic",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "arabic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "MajorMonoDisplay_400Regular.ttf",
+  "family": "Major Mono Display",
+  "category": "Tech",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Manrope_700Bold.ttf",
+  "family": "Manrope",
+  "category": "Sans",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Marhey_700Bold.ttf",
+  "family": "Marhey",
+  "category": "Arabic",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "arabic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Michroma_400Regular.ttf",
+  "family": "Michroma",
+  "category": "Tech",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Monoton_400Regular.ttf",
+  "family": "Monoton",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Montserrat_400Regular.ttf",
+  "family": "Montserrat",
+  "category": "Sans",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Montserrat_800ExtraBold.ttf",
+  "family": "Montserrat",
+  "category": "Sans",
+  "weight": 800,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "NotoKufiArabic_700Bold.ttf",
+  "family": "Noto Kufi Arabic",
+  "category": "Arabic",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "arabic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "NotoSansDevanagari_600SemiBold.ttf",
+  "family": "Noto Sans Devanagari",
+  "category": "Devanagari",
+  "weight": 600,
+  "scripts": [
+   "latin",
+   "devanagari",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Orbitron_700Bold.ttf",
+  "family": "Orbitron",
+  "category": "Tech",
+  "weight": 700,
+  "scripts": [
+   "latin"
+  ]
+ },
+ {
+  "file": "Oswald_700Bold.ttf",
+  "family": "Oswald",
+  "category": "Display",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Outfit_600SemiBold.ttf",
+  "family": "Outfit",
+  "category": "Sans",
+  "weight": 600,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Pacifico_400Regular.ttf",
+  "family": "Pacifico",
+  "category": "Script",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "PermanentMarker_400Regular.ttf",
+  "family": "Permanent Marker",
+  "category": "Script",
+  "weight": 400,
+  "scripts": [
+   "latin"
+  ]
+ },
+ {
+  "file": "PlayfairDisplay_400Regular.ttf",
+  "family": "Playfair Display",
+  "category": "Serif",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "PlayfairDisplay_800ExtraBold.ttf",
+  "family": "Playfair Display",
+  "category": "Serif",
+  "weight": 800,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Poppins_400Regular.ttf",
+  "family": "Poppins",
+  "category": "Sans",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "devanagari",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Poppins_700Bold.ttf",
+  "family": "Poppins",
+  "category": "Sans",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "devanagari",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Prata_400Regular.ttf",
+  "family": "Prata",
+  "category": "Serif",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "cyrillic"
+  ]
+ },
+ {
+  "file": "PressStart2P_400Regular.ttf",
+  "family": "Press Start 2P",
+  "category": "Tech",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Rakkas_400Regular.ttf",
+  "family": "Rakkas",
+  "category": "Arabic",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "arabic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "ReemKufi_700Bold.ttf",
+  "family": "Reem Kufi",
+  "category": "Arabic",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "arabic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Righteous_400Regular.ttf",
+  "family": "Righteous",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "RockSalt_400Regular.ttf",
+  "family": "Rock Salt",
+  "category": "Script",
+  "weight": 400,
+  "scripts": [
+   "latin"
+  ]
+ },
+ {
+  "file": "RubikGlitch_400Regular.ttf",
+  "family": "Rubik Glitch",
+  "category": "Tech",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "RubikMonoOne_400Regular.ttf",
+  "family": "Rubik Mono One",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Rubik_800ExtraBold.ttf",
+  "family": "Rubik",
+  "category": "Display",
+  "weight": 800,
+  "scripts": [
+   "latin",
+   "arabic",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "RussoOne_400Regular.ttf",
+  "family": "Russo One",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Sacramento_400Regular.ttf",
+  "family": "Sacramento",
+  "category": "Script",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Satisfy_400Regular.ttf",
+  "family": "Satisfy",
+  "category": "Script",
+  "weight": 400,
+  "scripts": [
+   "latin"
+  ]
+ },
+ {
+  "file": "ShadowsIntoLight_400Regular.ttf",
+  "family": "Shadows Into Light",
+  "category": "Script",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "ShareTechMono_400Regular.ttf",
+  "family": "Share Tech Mono",
+  "category": "Tech",
+  "weight": 400,
+  "scripts": [
+   "latin"
+  ]
+ },
+ {
+  "file": "Silkscreen_400Regular.ttf",
+  "family": "Silkscreen",
+  "category": "Tech",
+  "weight": 400,
+  "scripts": [
+   "latin"
+  ]
+ },
+ {
+  "file": "Sora_600SemiBold.ttf",
+  "family": "Sora",
+  "category": "Sans",
+  "weight": 600,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "SpaceGrotesk_700Bold.ttf",
+  "family": "Space Grotesk",
+  "category": "Sans",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Staatliches_400Regular.ttf",
+  "family": "Staatliches",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Syne_800ExtraBold.ttf",
+  "family": "Syne",
+  "category": "Display",
+  "weight": 800,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Tajawal_700Bold.ttf",
+  "family": "Tajawal",
+  "category": "Arabic",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "arabic"
+  ]
+ },
+ {
+  "file": "Unbounded_800ExtraBold.ttf",
+  "family": "Unbounded",
+  "category": "Display",
+  "weight": 800,
+  "scripts": [
+   "latin",
+   "cyrillic",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Urbanist_700Bold.ttf",
+  "family": "Urbanist",
+  "category": "Sans",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "VT323_400Regular.ttf",
+  "family": "VT323",
+  "category": "Tech",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Vibes_400Regular.ttf",
+  "family": "Vibes",
+  "category": "Arabic",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "arabic"
+  ]
+ },
+ {
+  "file": "Wallpoet_400Regular.ttf",
+  "family": "Wallpoet",
+  "category": "Tech",
+  "weight": 400,
+  "scripts": [
+   "latin"
+  ]
+ },
+ {
+  "file": "YatraOne_400Regular.ttf",
+  "family": "Yatra One",
+  "category": "Devanagari",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "devanagari",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Yellowtail_400Regular.ttf",
+  "family": "Yellowtail",
+  "category": "Script",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "ZenDots_400Regular.ttf",
+  "family": "Zen Dots",
+  "category": "Tech",
+  "weight": 400,
+  "scripts": [
+   "latin"
+  ]
+ },
+ {
+  "file": "Shrikhand_400Regular.ttf",
+  "family": "Shrikhand",
+  "category": "Display",
+  "weight": 400,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "BodoniModa_700Bold.ttf",
+  "family": "Bodoni Moda",
+  "category": "Serif",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Nunito_800ExtraBold.ttf",
+  "family": "Nunito",
+  "category": "Sans",
+  "weight": 800,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ },
+ {
+  "file": "Syncopate_700Bold.ttf",
+  "family": "Syncopate",
+  "category": "Tech",
+  "weight": 700,
+  "scripts": [
+   "latin",
+   "latin-ext"
+  ]
+ }
+]

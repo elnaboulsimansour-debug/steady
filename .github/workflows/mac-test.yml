@@ -1,0 +1,24 @@
+name: macOS app test
+# Builds Steady.app (Apple Silicon) the release way and runs Steady's self-test with the bundled Python.
+on: [workflow_dispatch]
+jobs:
+  mac:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Build Steady.app
+        run: |
+          pip install pillow
+          ARCH=arm64 bash installer/build_mac.sh "$RUNNER_TEMP/mac"
+      - name: Self-test with the bundled Python
+        env: { QT_QPA_PLATFORM: offscreen }
+        run: |
+          APP="$RUNNER_TEMP/mac/arm64/build/Steady.app"
+          "$APP/Contents/Resources/runtime/bin/python3" "$APP/Contents/Resources/app/run.py" --selftest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: steady-macos
+          path: dist/Steady-macOS-AppleSilicon.zip

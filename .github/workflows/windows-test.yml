@@ -1,0 +1,23 @@
+name: Windows install test
+on: [workflow_dispatch]
+jobs:
+  install-and-selftest:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run installer (CI mode)
+        shell: cmd
+        env:
+          STEADY_CI: "1"
+        run: call Install-Steady.bat
+      - name: Self-test
+        shell: cmd
+        run: .venv\Scripts\python.exe run.py --selftest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: selftest-report
+          path: |
+            *.txt
+            *.log
+          if-no-files-found: ignore

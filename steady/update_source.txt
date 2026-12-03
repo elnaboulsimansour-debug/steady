@@ -1,0 +1,3 @@
+# The GitHub repository Steady updates from, as owner/repository (one line, no https://).
+# Settings > Updates can override it on one computer.
+elnaboulsimansour-debug/steady
