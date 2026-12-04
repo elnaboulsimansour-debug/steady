@@ -103,7 +103,7 @@ class LookTile(QWidget):
         else:
             p.fillRect(img_r, QColor(T.PANEL2 if hasattr(T, "PANEL2") else T.LINE))
         p.restore()
-        pen = QPen(QColor(T.GREEN) if self.sel else QColor(255, 255, 255, int(20 + 60 * self.hover)), 2.0 if self.sel else 1.0)
+        pen = QPen(QColor(T.GREEN) if self.sel else QColor(T.FAINT if self.hover > 0.5 else T.LINE), 2.0 if self.sel else 1.0)
         p.setPen(pen)
         p.setBrush(Qt.NoBrush)
         p.drawRoundedRect(img_r.adjusted(0.5, 0.5, -0.5, -0.5), 7, 7)

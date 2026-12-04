@@ -248,8 +248,9 @@ class WaveView(QWidget):
             lo, hi, rms = A.peaks(self.buf, a, b, cols)
             p.setPen(Qt.NoPen)
             green, dim, faint = QColor(T.GREEN), QColor(T.GREEN), QColor(T.TEXT)
+            body = QColor(T.MUTED if T.is_light() else T.TEXT)      # ink on paper is lighter than light on black
             dim.setAlpha(110)
-            faint.setAlpha(28)
+            faint.setAlpha(16 if T.is_light() else 28)
             rows = max(4, int((bot - top) / pitch))
             for ci in range(cols):
                 x = ci * pitch + pitch / 2
@@ -261,7 +262,7 @@ class WaveView(QWidget):
                 for k in range(-rows // 2, rows // 2 + 1):
                     y = mid + k * pitch
                     if abs(k) <= n_rms:
-                        p.setBrush(green if played else QColor(T.TEXT))
+                        p.setBrush(green if played else body)
                     elif abs(k) <= n_on:
                         p.setBrush(dim)
                     else:
@@ -518,6 +519,8 @@ class AudioStudio(QWidget):
 
         self.tick = QTimer(self, interval=33)
         self.tick.timeout.connect(self._tick)
+        from .loader import MediaLoader
+        self.loader = MediaLoader(self.wave)
         self._refresh()
 
     # ------------------------------------------------------------------ loading
@@ -540,12 +543,77 @@ class AudioStudio(QWidget):
         self._refresh()
         return True
 
+    def open_async(self, path, for_clip=None, done=None):
+        """Open without freezing the window: the LISTENING loader plays over the waveform while FFmpeg decodes,
+        then the dot columns rise to the real loudness and hand over. done(ok) runs on the GUI thread."""
+        self.stop()
+        self.name.setText(os.path.basename(path))
+        info = os.path.basename(path)
+        self.loader.play("audio", info=info)
+        res = {}
+
+        def work():
+            try:
+                res["buf"] = A.load(path)
+            except Exception as e:                      # noqa
+                res["err"] = e
+        th = threading.Thread(target=work, daemon=True)
+        th.start()
+
+        def poll():
+            if th.is_alive():
+                QTimer.singleShot(30, poll)
+                return
+            err = res.get("err")
+            if err is not None:
+                self.loader.done()
+                if isinstance(err, A.NoAudio):
+                    QMessageBox.information(self, "Steady", i18n.t("This file has no sound."))
+                else:
+                    QMessageBox.warning(self, "Steady", i18n.t("Steady could not read the sound of this file.") + f"\n\n{err}")
+                if done:
+                    done(False)
+                return
+            buf = res["buf"]
+            self.buf, self.path, self.for_clip = buf, path, for_clip
+            self.undo_stack, self.redo_stack, self.history = [], [], []
+            self.wave.set_buf(buf)
+            self.wave.beats = []
+            self.readout.setText("")
+            self._refresh()
+            n = len(buf)
+            secs = n / A.SR
+            self.loader.set_info(f"{info}   ·   {int(secs // 60)}:{int(secs % 60):02d}   ·   48 kHz")
+            if n:
+                cols = 160
+                m = np.abs(buf).max(axis=1)
+                k = max(1, n // cols)
+                pk = m[: k * cols].reshape(cols, -1).max(axis=1) if n >= cols else np.resize(m, cols)
+                pk = np.sqrt(np.clip(pk / max(1e-6, float(pk.max())), 0, 1))
+                self.loader.set_peaks(pk)
+            else:
+                self.loader.done()
+            if done:
+                done(True)
+        QTimer.singleShot(30, poll)
+
+    def _zone(self):
+        if getattr(self, "_dz", None) is None:
+            from .dropzone import DropOverlay
+            self._dz = DropOverlay(self, "studio")
+        return self._dz
+
     def dragEnterEvent(self, e):
         if e.mimeData().hasUrls():
             e.acceptProposedAction()
+            self._zone().show_for(e.mimeData(), has_sound=self.buf is not None)
+
+    def dragLeaveEvent(self, e):
+        self._zone().hide_zone()
 
     def dropEvent(self, e):
         """Sound dropped on the studio joins the open file; pictures go to the editor (the app's one open path)."""
+        self._zone().hide_zone()
         ps = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
         main = self.window()
         if not ps or not hasattr(main, "open_paths"):
@@ -899,9 +967,8 @@ def pick_and_open(app):
     ps, _ = QFileDialog.getOpenFileNames(main, i18n.t("Open audio"), "", f"{i18n.t('Audio or video')} ({AUDIO_EXT})")
     if not ps or not hasattr(main, "show_audio_studio"):
         return
-    if len(ps) == 1:
-        main.show_audio_studio(ps[0])
-    else:                                              # several: the same path as a multi-file drop
-        if main.show_audio_studio(ps[0]) is not False:
-            n = sum(1 for a in ps[1:] if main.audio_studio.append(a))
+    def joined(ok, rest=ps[1:]):                       # several: joined in order, like a multi-file drop
+        if ok and rest:
+            n = sum(1 for a in rest if main.audio_studio.append(a))
             main.toast.say(i18n.t("Joined the sound files in order - Undo separates them") + f" ({n + 1})", "done")
+    main.show_audio_studio(ps[0], then=joined)

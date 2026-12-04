@@ -23,9 +23,9 @@ SetCompressor /SOLID lzma
 SetCompressorDictSize 64
 
 !define APP        "Steady"
-!define VERSION    "1.0.0-beta.1"
-!define VLABEL     "Beta 1.0"
-!define VNUM       "1.0.0.2001"
+!define VERSION    "1.0.0-beta.2"
+!define VLABEL     "Beta 1.0 (2)"
+!define VNUM       "1.0.0.2002"
 !define PUBLISHER  "Steady"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Steady"
 !define SRC        ".."

@@ -15,6 +15,13 @@ are a few MB.
    On one computer you can also set it in the app: **More > Settings > Updates and help > Update source**, then
    **Check now**. A pasted link like `https://github.com/your-name/steady` works too.
 3. **Install the GitHub CLI** from <https://cli.github.com> and run `gh auth login` once.
+4. **Problem reports.** More > Report a problem sends each report to a Discord channel through a webhook. In
+   Discord: channel settings > Integrations > Webhooks > New Webhook > Copy Webhook URL. Encode it (PowerShell):
+   `$u='PASTE-THE-LINK'; [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(-join $u[($u.Length-1)..0]))`
+   and commit the printed line as `report_hook.txt` at the top of the repository (branch main). Every copy of Steady
+   reads it when someone sends a report, so no new version is needed. If someone floods the channel, delete that
+   webhook in Discord, make a new one and replace the line. (A line in `steady/report_hook.txt` is the fallback
+   built into a copy.) Without either, reports are copied and saved to a file instead.
 
 ## Every new version
 

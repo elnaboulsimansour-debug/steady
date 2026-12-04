@@ -48,7 +48,9 @@ class PhotoMode:
         pp.healClear.connect(self._photo_heal_clear)
         pp.snapshot.connect(self._photo_snapshot)
         pp.restore.connect(self._photo_restore)
-        pp.tabChanged.connect(lambda _i: self._photo_overlays())
+        pp.tabChanged.connect(self._photo_tab_changed)
+        self.pv.cropCancel.connect(lambda: self._photo_crop_close(False))
+        self.pv.cropDone.connect(lambda: self._photo_crop_close(True))
         pp.syncAll.connect(self._photo_sync)
         pp.lookPicked.connect(self._photo_look)
         pp.b_portrait_clear.clicked.connect(self._photo_portrait_clear)
@@ -622,9 +624,42 @@ class PhotoMode:
             self.say(f"WHITE BALANCE SET  {t:+.0f} / {ti:+.0f}")
 
     def _photo_crop_toggled(self, on):
-        self.pv.set_crop((self.photo_edit().geom.crop or (0.08, 0.08, 0.92, 0.92)) if on else None)
+        """Opening the crop tool only SHOWS a frame around the whole photo (or around the crop it already has);
+        nothing changes until an edge is dragged. Closing it with the frame untouched leaves no crop behind."""
+        if on:
+            self._crop_before = self.photo_edit().geom.crop if self.is_photo() else None
+            self.pv.set_crop(tuple(self._crop_before) if self._crop_before and len(self._crop_before) == 4
+                             else (0.0, 0.0, 1.0, 1.0))
+        else:
+            self.pv.set_crop(None)
+            if self.is_photo():
+                ed = self.photo_edit()
+                c = ed.geom.crop
+                if c and len(c) == 4 and min(c[0], c[1]) < 0.002 and min(1 - c[2], 1 - c[3]) < 0.002:
+                    ed.geom.crop = type(ed.geom)().crop         # a frame around everything is no crop at all
+                    self.store_photo_edit(ed, "Crop")
         # the crop is drawn on the uncropped photo, so show it uncropped while the tool is open
         self.refresh_photo()
+
+    def _photo_crop_close(self, keep):
+        """Enter keeps the crop, Esc puts back what was there when the tool opened."""
+        pp = getattr(self, "photo_p", None)
+        if pp is None or not pp.b_crop.isChecked():
+            return
+        if not keep and self.is_photo():
+            ed = self.photo_edit()
+            if ed.geom.crop != getattr(self, "_crop_before", None):
+                ed.geom.crop = getattr(self, "_crop_before", None)
+                self.store_photo_edit(ed, "Crop")
+        pp.b_crop.setChecked(False)
+
+    def _photo_tab_changed(self, i):
+        """Moving to another tab puts the crop tool away - its frame never lingers over other work."""
+        from .photo_panel import TABS
+        pp = self.photo_p
+        if pp.b_crop.isChecked() and TABS[i] != "GEOM":
+            pp.b_crop.setChecked(False)
+        self._photo_overlays()
 
     def _photo_crop_changed(self, x0, y0, x1, y1):
         if not self.is_photo():

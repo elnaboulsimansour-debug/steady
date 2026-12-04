@@ -127,7 +127,7 @@ class StudioMixin:
         self.b_pace.setFixedHeight(28)
         self.b_pace.toggled.connect(self.toggle_pacing)
         tb.addWidget(self.b_pace)
-        tb.addWidget(InfoButton("Pacing heatmap", STUDIO_INFO["pacing"]))
+        self.b_pace.hide()                     # switched from the AI page (Find the boring parts)
 
     def _studio_contexts(self):
         self.transcript_p = TranscriptPanel(STUDIO_INFO)
@@ -440,7 +440,7 @@ class StudioMixin:
                 QTimer.singleShot(50, build)
         self.start("download", job, i18n.t("Downloading the speech model") + f" ({mb} MB)", then=done)
 
-    def do_transcribe(self):
+    def do_transcribe(self, after=None):
         if self.busy or not self.project.clusters:
             return
         paths = list(dict.fromkeys(c.take.path for c in self.project.clusters))
@@ -449,7 +449,8 @@ class StudioMixin:
             def job(pr, cancel):
                 for k, p in enumerate(paths):
                     self.transcripts[p] = asr(p, lambda v: pr((k + v) / len(paths)), cancel)
-            self.start("transcribe", job, "TRANSCRIBING (LOCAL WHISPER)", then=self.rebuild_transcript)
+            self.start("transcribe", job, "TRANSCRIBING (LOCAL WHISPER)",
+                       then=(lambda: (self.rebuild_transcript(), after())) if after else self.rebuild_transcript)
         self.with_speech_model(go)
 
     def do_deadair(self):

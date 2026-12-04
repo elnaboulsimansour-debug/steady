@@ -580,8 +580,13 @@ class Ticker(QWidget):
         t = i18n.t(t or "")
         if t == self._t:
             return
+        import re
+        same = re.sub(r"[\d:.,%]+", "#", t) == re.sub(r"[\d:.,%]+", "#", self._t)
         self._old, self._t = self._t, t
-        if T.motion() and self.isVisible() and self._old:
+        if same:                                   # only a number moved (a progress tick): change it in place
+            self._k = 1.0
+            self._tm.stop()
+        elif T.motion() and self.isVisible() and self._old:
             self._k = 0.0
             self._tm.start()
         else:
@@ -800,7 +805,7 @@ class Toggle(QAbstractButton):
         x = 9 + 16 * self._x
         p.setBrush(QColor(0, 0, 0, 60))
         p.drawRoundedRect(QRectF(x - w, 10 - 6.5 + 1, 2 * w, 13), 6.5, 6.5)
-        p.setBrush(QColor("#ffffff" if k > 0.5 else T.TEXT))
+        p.setBrush(QColor("#ffffff" if k > 0.5 or T.is_light() else T.TEXT))
         p.drawRoundedRect(QRectF(x - w, 10 - 6.5, 2 * w, 13), 6.5, 6.5)
 
 
@@ -1053,67 +1058,6 @@ def pop_in(dlg, ms=180):
     f = _F(dlg)
     dlg.installEventFilter(f)
     dlg._popin = f
-
-
-class DropHint(QWidget):
-    """While files are dragged over a drop target: a green dashed frame and one line saying what a drop does.
-    Fades in; never takes the mouse or the drop itself."""
-
-    def __init__(self, host, text):
-        super().__init__(host)
-        self.text, self._k = text, 0.0
-        self.setAttribute(Qt.WA_TransparentForMouseEvents, True)
-        self.hide()
-        from .motion import Spring
-        self._sp = Spring(0.0, self._set, k=420.0, c=34.0)
-
-    def _set(self, v):
-        self._k = v
-        if v <= 0.01 and self._sp.t == 0.0:
-            self.hide()
-        self.update()
-
-    def on(self):
-        self.setGeometry(self.parentWidget().rect())
-        self.show()
-        self.raise_()
-        self._sp.to(1.0, snap=not T.motion())
-
-    def off(self):
-        self._sp.to(0.0, snap=not T.motion())
-        if not T.motion():
-            self.hide()
-
-    def paintEvent(self, e):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.Antialiasing)
-        k = max(0.0, min(1.0, self._k))
-        r = QRectF(self.rect()).adjusted(6, 6, -6, -6)
-        c = QColor(T.GREEN)
-        c.setAlpha(int(28 * k))
-        p.setBrush(c)
-        pen = QPen(QColor(T.GREEN), 1.6, Qt.DashLine)
-        col = QColor(T.GREEN)
-        col.setAlphaF(k)
-        pen.setColor(col)
-        p.setPen(pen)
-        p.drawRoundedRect(r, 10, 10)
-        from . import i18n
-        f = T.ui_font(14, True)
-        p.setFont(f)
-        t = i18n.t(self.text)
-        fm = p.fontMetrics()
-        pw, ph = fm.horizontalAdvance(t) + 28, 34
-        pill = QRectF(r.center().x() - pw / 2, r.center().y() - ph / 2, pw, ph)
-        bg = QColor(T.OVER)
-        bg.setAlphaF(0.92 * k)
-        p.setPen(Qt.NoPen)
-        p.setBrush(bg)
-        p.drawRoundedRect(pill, 17, 17)
-        tc = QColor(T.GREEN_HI)
-        tc.setAlphaF(k)
-        p.setPen(tc)
-        p.drawText(pill, Qt.AlignCenter, t)
 
 
 class StepArrow(QWidget):

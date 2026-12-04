@@ -45,7 +45,7 @@ class _Head(QAbstractButton):
         p.setPen(QColor(T.TEXT if self.open else T.MUTED))
         p.setFont(T.mono(11, True, 1.8))
         p.drawText(QRectF(54, 0, self.width() - 54, self.height()), Qt.AlignVCenter, self.title)
-        p.setPen(QColor(255, 255, 255, 26))
+        p.setPen(QColor(T.LINE))
         p.drawLine(0, self.height() - 1, self.width(), self.height() - 1)
 
 

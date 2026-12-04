@@ -38,6 +38,7 @@ class LiveScope(QWidget):
         self._trail, self._img, self._key = [], None, None
         self._t0, self._fps, self._last_i = time.perf_counter(), 0.0, 0
         self.alpha = 0.0
+        self.progress = None              # the whole job's progress (proxy + analysis), set by the app
         self.setGeometry(self.parent().rect())
         self.raise_()
         self.show()
@@ -148,8 +149,10 @@ class LiveScope(QWidget):
         n = max(1, (lv or {}).get("n") or getattr(st, "n_est", 0) or 1) if st is not None else 1
         i = (lv or {}).get("i", 0)
         pct = min(99, int(100 * i / n)) if st is not None else 100
+        if self.progress is not None:     # one number from start to finish, the same as the loader showed
+            pct = min(99, int(100 * self.progress))
         draw_dot_text(p, f"{i18n.t(self.label)} {pct}%", 26, 22, 2.6,
-                      T.GREEN, off=QColor(255, 255, 255, 14))
+                      T.GREEN)
         p.setFont(T.mono(11, False, 1))
         kept = len(lv["p1"]) if lv and "p1" in lv else 0
         rej = len(lv["rej"]) if lv and "rej" in lv else 0
@@ -198,7 +201,7 @@ class LiveScope(QWidget):
                 def pt(j, v):
                     return QPointF(inner.x() + inner.width() * j / max(n, nn), cy + (0.5 - (v - lo) / rng) * 2 * hh)
                 step = max(1, nn // 900)
-                for arr, pen in ((raw, QPen(QColor(255, 255, 255, 120), 1)), (smo, QPen(QColor(T.GREEN), 2))):
+                for arr, pen in ((raw, QPen(QColor(T.MUTED), 1)), (smo, QPen(QColor(T.GREEN), 2))):
                     pp = QPainterPath(pt(0, arr[0]))
                     for j in range(step, nn, step):
                         pp.lineTo(pt(j, arr[j]))

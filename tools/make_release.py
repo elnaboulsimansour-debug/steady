@@ -55,7 +55,8 @@ def main(notes_file=None):
     dist = os.path.join(ROOT, "dist")
     setup_name = f"{stem}-Setup.exe"
     plain = os.path.join(dist, "Steady-Setup.exe")             # the installer build.sh writes, named for this version
-    if os.path.isfile(plain) and not os.path.isfile(os.path.join(out, setup_name)):
+    dst = os.path.join(out, setup_name)
+    if os.path.isfile(plain) and (not os.path.isfile(dst) or os.path.getmtime(plain) > os.path.getmtime(dst)):
         import shutil
         shutil.copy2(plain, os.path.join(out, setup_name))
     for name in (setup_name, f"{stem}-Mac-AppleSilicon.zip", f"{stem}-Mac-Intel.zip"):
@@ -111,4 +112,5 @@ def main(notes_file=None):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else None)
+    main(sys.argv[1] if len(sys.argv) > 1 else (os.path.join(ROOT, "NOTES.md")
+                                                 if os.path.isfile(os.path.join(ROOT, "NOTES.md")) else None))

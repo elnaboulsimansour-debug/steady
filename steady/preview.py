@@ -109,6 +109,8 @@ class Preview(QWidget):
     painted = Signal(float, float)         # paint mode: every point of a drag, normalised
     paintEnd = Signal()
     cropChanged = Signal(float, float, float, float)
+    cropCancel = Signal()           # Esc while the crop tool is open
+    cropDone = Signal()             # Enter while the crop tool is open
     zoomChanged = Signal(float)            # zoom settled (1.0 = fit) - photos re-render at the shown size
     textPicked = Signal(int)               # a title was clicked on the video (-1 = clicked away from every title)
     textEditStart = Signal()               # a move / resize / turn of a title begins (undo point)
@@ -192,6 +194,9 @@ class Preview(QWidget):
 
     def set_crop(self, box):
         self.crop = tuple(box) if box else None
+        if box:                                        # Esc / Enter reach the crop tool straight away
+            self.setFocusPolicy(Qt.StrongFocus)
+            self.setFocus()
         self.update()
 
     def set_paint(self, mode, radius=None):
@@ -318,7 +323,7 @@ class Preview(QWidget):
             # the tint, plus a brighter rim where the mask ends so its edge reads clearly
             import cv2
             edge = cv2.morphologyEx(((a > 0.5) * 255).astype(np.uint8), cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8))
-            acc = QColor(T.GREEN)                     # the theme's accent: signal green, or amber in Ember
+            acc = QColor(T.GREEN)                     # the theme's accent green
             rgba[..., 0] = acc.red()
             rgba[..., 1] = acc.green()
             rgba[..., 2] = acc.blue()
@@ -402,20 +407,20 @@ class Preview(QWidget):
     # ---------------------------------------------------------------- events
     def _hint(self):
         if getattr(self, "_drop_hint", None) is None:
-            from .widgets import DropHint
-            self._drop_hint = DropHint(self, "Drop to add to your project")
+            from .dropzone import DropOverlay
+            self._drop_hint = DropOverlay(self, "editor")
         return self._drop_hint
 
     def dragEnterEvent(self, e):
         if e.mimeData().hasUrls():
             e.acceptProposedAction()
-            self._hint().on()
+            self._hint().show_for(e.mimeData(), has_project=self.pa is not None)
 
     def dragLeaveEvent(self, e):
-        self._hint().off()
+        self._hint().hide_zone()
 
     def dropEvent(self, e):
-        self._hint().off()
+        self._hint().hide_zone()
         ps = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
         if ps:
             self.dropped.emit(ps)
@@ -657,6 +662,11 @@ class Preview(QWidget):
                 y0 = min(ny, y1 - 0.05)
             if "b" in self._cdrag:
                 y1 = max(ny, y0 + 0.05)
+            if self._cdrag == "m":                     # drag inside the frame: move it, same size
+                ax, ay, bx0, by0, bx1, by1 = self._cgrab
+                dx = min(max(nx - ax, -bx0), 1 - bx1)
+                dy = min(max(ny - ay, -by0), 1 - by1)
+                x0, y0, x1, y1 = bx0 + dx, by0 + dy, bx1 + dx, by1 + dy
             self.crop = (x0, y0, x1, y1)
             self.cropChanged.emit(*self.crop)
         elif self._mdrag:
@@ -692,6 +702,10 @@ class Preview(QWidget):
             h += "l"
         elif abs(px - gx1) < tol:
             h += "r"
+        if not h and gx0 < px < gx1 and gy0 < py < gy1 and (x1 - x0 < 0.999 or y1 - y0 < 0.999):
+            nx, ny = (px - r.left()) / max(1.0, r.width()), (py - r.top()) / max(1.0, r.height())
+            self._cgrab = (nx, ny, x0, y0, x1, y1)
+            return "m"
         return h or None
 
     def mouseDoubleClickEvent(self, e):
@@ -746,6 +760,9 @@ class Preview(QWidget):
             self.zoom_by(1.18 ** steps, e.position())
 
     def keyPressEvent(self, e):
+        if self.crop is not None and e.key() in (Qt.Key_Escape, Qt.Key_Return, Qt.Key_Enter):
+            (self.cropCancel if e.key() == Qt.Key_Escape else self.cropDone).emit()
+            return
         ed = getattr(self, "edit_text", None)
         if ed is not None and e.key() in (Qt.Key_Left, Qt.Key_Right, Qt.Key_Up, Qt.Key_Down):
             step = 0.02 if e.modifiers() & Qt.ShiftModifier else 0.004
@@ -1060,7 +1077,7 @@ class Preview(QWidget):
         cx, cy = self.width() / 2, self.height() / 2
         cell = 7.0
         t = "DROP VIDEO"
-        draw_dot_text(p, t, cx - width_cells(t) * cell / 2, cy - 7 * cell / 2 - 18, cell, T.TEXT, off="#141414")
+        draw_dot_text(p, t, cx - width_cells(t) * cell / 2, cy - 7 * cell / 2 - 18, cell, T.TEXT, off=T.LINE)
         p.setPen(QColor(T.MUTED))
         p.setFont(T.mono(12, False, 1))
         p.drawText(QRectF(0, cy + 34, self.width(), 24), Qt.AlignCenter, "or click anywhere to browse")

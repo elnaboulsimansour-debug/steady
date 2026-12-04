@@ -239,6 +239,7 @@ class Plan:
     grade: object = None            # grade.Grade - colour grading, applied after the geometry
     mask: object = None             # grade.Mask - where the grade lands, or a local blur/darken/...
     fx: dict = field(default_factory=dict)   # fx.py creative effects {key: 0..100}, applied last
+    bg: object = None               # (mattes, mode, amount, colour, image): video_bg.py background replacement
 
 
 class Stabilizer:
@@ -302,6 +303,21 @@ class Stabilizer:
             os.replace(tmp, out)
         self.proxy = out
         return True
+
+    def still(self) -> None:
+        """A photo's still clip has no camera motion: fill the analysis with 'no movement' at once instead of
+        tracking points across 150 identical frames."""
+        n = self.n_est
+        if n <= 0:
+            cap = cv2.VideoCapture(self.path)
+            while cap.grab():
+                n += 1
+            cap.release()
+        n = max(1, n)
+        self.steps = np.zeros((n, 3), dtype=np.float64)
+        self.conf = np.ones(n)
+        self.motion = np.zeros((n, 3), dtype=np.float64)
+        self.vel = np.zeros((n, 3), dtype=np.float64)
 
     # ------------------------------------------------------------------ analyze
     def analyze(self, progress=None, cancel=None, track_width: int = 640) -> None:
@@ -609,6 +625,11 @@ class Stabilizer:
     def _render_core(self, i: int, fs: FrameSource, p: Plan) -> np.ndarray:
         i = min(max(i, 0), self.n - 1)
         src = fs.get(i)
+        if p.bg is not None and src is not None:          # background out first, so the shake fix moves both together
+            from . import video_bg as VB
+            m = VB.frame_matte(p.bg[0], i)
+            if m is not None:
+                src = VB.composite(src, m, *p.bg[1:])
         h, w = src.shape[:2]
         sc = w / self.w
         if p.rs:

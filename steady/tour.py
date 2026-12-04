@@ -518,6 +518,10 @@ def build_steps(w):
              "as filmed against steadied.", prepare=open_video, target=lambda: w.pv),
         dict(ch="Stabilize", title="Lock onto a subject", text="Draw around a person or an object and Steady keeps it still "
              "- or keeps it centred - for the whole clip.", prepare=open_video, target=lambda: w.rail.buttons.get("subject")),
+        dict(ch="AI", title="AI tools, all on one page", text="Every AI tool in one place: cut the ums and pauses, "
+             "remove the background, clone the look of a photo, every format at once, find the boring parts and more. "
+             "The ones marked Only in Steady you will not find in other editors. All of it runs on this computer.",
+             prepare=rail("ai"), target=lambda: w.rail.buttons.get("ai")),
         # ------------------------------------------------------------ colour
         dict(ch="Colour", title="Looks", text="39 finished looks - film stocks, cinema grades and one-click recipes like Shining "
              "lights, Anamorphic and HDR pop - each shown live on your own frame. Pick one, then set how strong it is.",
@@ -614,7 +618,7 @@ def build_steps(w):
              "TIFF, with resize, sharpening and a watermark if you want.", prepare=tab("HISTORY"), target=lambda: w.go_img),
         # ------------------------------------------------------------ yours
         dict(ch="Make it yours", title="Language, look and speed", text="Settings, in the More menu: "
-             "11 languages; the Dark or Ember theme; Eco mode for older laptops.", prepare=lambda: None,
+             "11 languages; the Dark or Light theme; Eco mode for older laptops.", prepare=lambda: None,
              target=lambda: w.b_more),
         dict(ch="Make it yours", title="That's the tour", text="Open your own video or photo to start. The tour is always one "
              "click away on Home, and ? shows every shortcut.", prepare=home, target=None),

@@ -292,20 +292,20 @@ class Timeline(QWidget):
 
     def _hint(self):
         if getattr(self, "_drop_hint", None) is None:
-            from .widgets import DropHint
-            self._drop_hint = DropHint(self, "Drop to add to the timeline")
+            from .dropzone import DropOverlay
+            self._drop_hint = DropOverlay(self, "timeline")
         return self._drop_hint
 
     def dragEnterEvent(self, e):
         if e.mimeData().hasUrls():
             e.acceptProposedAction()
-            self._hint().on()
+            self._hint().show_for(e.mimeData(), has_project=True)
 
     def dragLeaveEvent(self, e):
-        self._hint().off()
+        self._hint().hide_zone()
 
     def dropEvent(self, e):
-        self._hint().off()
+        self._hint().hide_zone()
         urls = [u.toLocalFile() for u in e.mimeData().urls()]
         h = self.intent(e.position())
         self.files.emit(urls, h[1] if h and h[0] in ("body", "take", "audio") else -1)
@@ -320,9 +320,10 @@ class Timeline(QWidget):
         ph = (_t.perf_counter() * 0.8) % 1.0
         x = r.left() - 120 + ph * (r.width() + 240)
         g = QLinearGradient(x - 90, 0, x + 90, 0)
-        g.setColorAt(0.0, QColor(255, 255, 255, 0))
-        g.setColorAt(0.5, QColor(255, 255, 255, 18))
-        g.setColorAt(1.0, QColor(255, 255, 255, 0))
+        sh = 0 if T.is_light() else 255                     # a sheen on dark, a shadow on light
+        g.setColorAt(0.0, QColor(sh, sh, sh, 0))
+        g.setColorAt(0.5, QColor(sh, sh, sh, 14 if T.is_light() else 18))
+        g.setColorAt(1.0, QColor(sh, sh, sh, 0))
         p.fillRect(r, g)
         QTimer.singleShot(33, self.update)
 

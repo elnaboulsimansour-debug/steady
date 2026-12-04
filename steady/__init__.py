@@ -1,5 +1,5 @@
 """Steady - offline video, photo and audio editor."""
-__version__ = "1.0.0-beta.1"
+__version__ = "1.0.0-beta.2"
 
 
 def _parts(v=None):

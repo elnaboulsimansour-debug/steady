@@ -182,7 +182,7 @@ class ManifestPanel(QWidget):
         self.edit = QPlainTextEdit()
         self.edit.setFont(T.mono(11))
         self.edit.setLineWrapMode(QPlainTextEdit.NoWrap)
-        self.edit.setStyleSheet(f"QPlainTextEdit{{background:#070707;border:1px solid {T.LINE2};color:{T.TEXT};selection-background-color:{T.GREEN};selection-color:#000;}}")
+        self.edit.setStyleSheet(f"QPlainTextEdit{{background:{T.PANEL2};border:1px solid {T.LINE2};color:{T.TEXT};selection-background-color:{T.GREEN};selection-color:{T.ON};}}")
         v.addWidget(self.edit, 1)
         self.stat = QLabel("")
         self.stat.setWordWrap(True)

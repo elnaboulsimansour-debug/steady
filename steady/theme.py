@@ -1,4 +1,5 @@
-"""Steady visual identity: two themes (DARK - signal green; EMBER - warm amber), mono type, hairlines, dot-matrix readouts.
+"""Steady visual identity: two themes (DARK - graphite and signal green; LIGHT - paper white, ink and a deeper green),
+mono type, hairlines, dot-matrix readouts.
 
 Colours are module-level names so every widget can write `T.BG`; `apply(name)` rebinds them and bumps
 `VERSION`, which custom-painted widgets watch to repaint. Call `apply()` before the first widget is built."""
@@ -15,13 +16,14 @@ THEMES = {
                   MUTED="#a3a4ab", FAINT="#6e6f76", GREEN="#3fcb82", GREEN_DIM="#1d5a3b", TRACK="#2a2b31", SHADOW=90,
                   OVER="#2a2b31", SEL="#1a3326", WARN="#f5a524", ACCENT2="#5cc8ff", ON="#04150c", HOV="#26272c",
                   VIEW="#0c0d0f", RED="#ef5350", GREEN_HI="#5fdc9a"),
-    # EMBER: the same structure, warm charcoal and amber - a darkroom under a safelight.
-    "ember": dict(BG="#141210", PANEL="#1b1815", PANEL2="#24201c", LINE="#2c2722", LINE2="#3d362f", TEXT="#f3ece2",
-                  MUTED="#b3a796", FAINT="#776c5f", GREEN="#f0a04b", GREEN_DIM="#6b4520", TRACK="#2c2722", SHADOW=95,
-                  OVER="#2e2924", SEL="#352718", WARN="#ff6b5c", ACCENT2="#7fd1c1", ON="#241200", HOV="#29241f",
-                  VIEW="#0e0c0b", RED="#ef5350", GREEN_HI="#ffbb70"),
+    # LIGHT: cool paper white, near-black ink, the green deepened so it still reads on white. The stage stays a
+    # neutral mid-light grey so colour judgements are not thrown by a glaring white frame around the picture.
+    "light": dict(BG="#f2f3f5", PANEL="#ffffff", PANEL2="#eceef1", LINE="#e0e2e7", LINE2="#cdd0d7", TEXT="#121316",
+                  MUTED="#5b5e66", FAINT="#999ca4", GREEN="#0d8350", GREEN_DIM="#a9dfc2", TRACK="#e2e4e8", SHADOW=40,
+                  OVER="#e5e7eb", SEL="#ddf3e7", WARN="#c46f00", ACCENT2="#1a86c8", ON="#ffffff", HOV="#eaecef",
+                  VIEW="#dcdee3", RED="#d23c3c", GREEN_HI="#0a6f43"),
 }
-THEME_LABELS = {"dark": "Dark", "ember": "Ember"}
+THEME_LABELS = {"dark": "Dark theme", "light": "Light theme"}
 
 NAME = "dark"
 VERSION = 0
@@ -38,7 +40,7 @@ SHADOW = 90
 def apply(name="dark"):
     """Switch palette. Returns the theme name actually applied."""
     global NAME, VERSION
-    if name == "light":                       # the light theme was retired; old settings land on Dark
+    if name not in THEMES:                    # "ember" (retired in Beta 1.0 (2)) and anything unknown land on Dark
         name = "dark"
     t = THEMES.get(name, THEMES["dark"])
     g = globals()
@@ -60,7 +62,7 @@ def motion():
 
 
 def is_light():
-    return False                              # both themes are dark
+    return NAME == "light"
 
 
 apply("dark")

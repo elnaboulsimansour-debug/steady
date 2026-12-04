@@ -175,9 +175,10 @@ class SettingsDialog(QDialog):
         l_.addWidget(self.asr_lang); l_.addWidget(self.asr_note)
         row("Caption language", w_, "The language people speak in your videos. Set it when it differs from Steady's "
                                      "language - for example Arabic speech with an English interface.")
-        self.theme = Segmented(["DARK", "EMBER"], 1 if store.get("theme") == "ember" else 0)
+        self.theme = Segmented(["Dark theme", "Light theme"], 1 if store.get("theme") == "light" else 0)
         self.theme.changed.connect(lambda i: self.live_theme(i))
-        row("Appearance", self.theme, "Dark is Steady's signal-green look; Ember is warm charcoal with an amber accent. Changes instantly.")
+        row("Appearance", self.theme, "Dark is graphite with Steady green; Light is white paper with a deeper green. "
+                                      "Steady restarts to switch and reopens your project.")
         self.mode = Segmented(["SIMPLE", "PRO"], 1 if store.get("mode") == "pro" else 0)
         row("Interface", self.mode, "Simple shows the everyday controls only - best when you are starting out. Pro adds every advanced panel.")
         self.perf_note = QLabel(f"Active profile: {pr['name'].capitalize()}" + ("  (chosen automatically)" if pr.get("auto") else ""))
@@ -339,7 +340,7 @@ class SettingsDialog(QDialog):
 
     def live_theme(self, i):
         """Preview the palette immediately; `save` persists it, `reject` puts the old one back."""
-        T.apply("ember" if i == 1 else "dark")
+        T.apply("light" if i == 1 else "dark")
         app = QApplication.instance()
         if app:
             app.setStyleSheet(T.qss())
@@ -366,7 +367,9 @@ class SettingsDialog(QDialog):
         s.set("perf", PERF_MODES[self.perf.index()][1])
         s.set("spring", self.spring.isChecked()); s.set("ui_scale", [0.75, 0.85, 1.0, 1.15][self.uiscale.index()]); s.set("proxy", self.proxy.isChecked())
         s.set("preview_w", PREVIEWS[self.pw.index()]); s.set("quality", QUALITIES[self.q.index()])
-        s.set("theme", "ember" if self.theme.index() == 1 else "dark"); s.set("mode", "pro" if self.mode.index() == 1 else "simple")
+        new_theme = "light" if self.theme.index() == 1 else "dark"
+        self.theme_changed = new_theme != (s.get("theme") if s.get("theme") in ("dark", "light") else "dark")
+        s.set("theme", new_theme); s.set("mode", "pro" if self.mode.index() == 1 else "simple")
         from . import i18n
         new_lang = list(i18n.LANGS)[self.lang.index()]
         self.lang_changed = new_lang != (s.get("lang") or "en")

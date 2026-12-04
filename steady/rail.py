@@ -90,19 +90,16 @@ class ToolRail(QWidget):
     mediaToggled = Signal(bool)
 
     # key, label, icon, pro-only
-    ITEMS = [("stabilize", "Stabilize", "stab", False),
+    # the AI page holds the tools that used to have their own entries (Vibe, Words, Pacing, Branch, As text,
+    # Upscale), so the rail is one short column in both modes
+    ITEMS = [("ai", "AI", "sparkle", False),
+             ("stabilize", "Stabilize", "stab", False),
              ("subject", "Subject", "target", False),
              ("colour", "Looks", "colour", False),
              ("fx", "Effects", "zap", False),
              ("frame", "Frame", "crop", False),
              ("text", "Text", "text", False),
-             ("clip", "Clip", "film", False),
-             ("vibe", "Vibe", "palette", True),
-             ("transcript", "Words", "transcript", True),
-             ("pacing", "Pacing", "pulse", True),
-             ("branch", "Branch", "branch", True),
-             ("manifest", "As text", "doc", True),
-             ("output", "Export", "export", False)]
+             ("clip", "Clip", "film", False)]
 
     def __init__(self):
         super().__init__()
@@ -123,7 +120,7 @@ class ToolRail(QWidget):
             b.clicked.connect(lambda _c=False, k=key: self._pick(k))
             self.buttons[key] = b
             v.addWidget(b)
-            if key == "clip":
+            if key == "ai":
                 v.addSpacing(8)
         v.addStretch()
         self._pill = None
@@ -136,7 +133,11 @@ class ToolRail(QWidget):
         self.select(key)
         self.picked.emit(key)
 
+    FROM_AI = ("vibe", "output", "transcript", "pacing", "branch", "manifest")     # pages opened from the AI page
+
     def select(self, key):
+        if key in self.FROM_AI:
+            key = "ai"
         for k, b in self.buttons.items():
             b.setChecked(k == key)
         self._glide_to(self.buttons.get(key))
@@ -174,7 +175,7 @@ class ToolRail(QWidget):
         if getattr(self, "_pill_to", None) is not None and not self._pt.isActive():
             QTimer.singleShot(0, lambda: self._glide_to(self._pill_to) if self._pill_to.isChecked() else None)
 
-    PHOTO_KEYS = ("colour", "fx", "frame", "text", "export", "output")
+    PHOTO_KEYS = ("ai", "colour", "fx", "frame", "text")
     PHOTO_LABEL = {"colour": "Looks", "frame": "Crop"}
 
     def set_mode(self, mode):

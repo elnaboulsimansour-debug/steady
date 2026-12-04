@@ -7,11 +7,12 @@ from . import theme as T
 from .icons import icon
 
 NOTES = [
-    ("rocket", "Steady 1.0 is in beta", "Thank you for testing. Tell us what breaks: More > Report a problem."),
-    ("sparkles", "A calmer, faster editor", "New look, smoother motion everywhere, and the picture is always the star."),
-    ("captions", "Auto captions", "One click turns speech into balanced, readable captions."),
-    ("mic", "AI voice clean-up", "Removes background noise from speech, right on this computer."),
-    ("image", "Cut out the background", "Photos get a clean transparent cut-out in a few seconds."),
+    ("sparkles", "AI tools, all on one page", "Cut the ums, find the boring parts, clone a vibe, every format at once. "
+                                             "The ones marked Only in Steady you won't find elsewhere."),
+    ("user-round-x", "Remove the background of a video", "Blur it, make it one colour or put a picture behind - on this computer."),
+    ("sun", "A light theme", "Settings > Appearance. Dark stays the default."),
+    ("message-square-warning", "Report a problem in your own words", "It goes straight to the person who makes Steady - no account needed."),
+    ("clapperboard", "New opening and drop screens", "Videos, photos and sound each open in their own way."),
     ("shield-check", "Your work is kept safe", "A copy of your project is saved every 45 seconds while you edit."),
     ("refresh-cw", "Updates from inside the app", "New versions install in seconds when you say so."),
 ]

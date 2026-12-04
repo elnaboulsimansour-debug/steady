@@ -301,7 +301,7 @@ class SetupWizard(QDialog):
         self._mode_pick("pro" if store.get("mode") == "pro" else "simple")
         rowl = QHBoxLayout()
         rowl.setSpacing(16)
-        self.theme = Segmented(["Dark", "Ember"], 1 if store.get("theme") == "ember" else 0)
+        self.theme = Segmented(["Dark theme", "Light theme"], 1 if store.get("theme") == "light" else 0)
         self.theme.changed.connect(self._theme)
         cur_sc = float(store.get("ui_scale") or 0.85)
         self.uiscale = Segmented(["75%", "85%", "100%", "115%"],
@@ -477,7 +477,7 @@ class SetupWizard(QDialog):
 
     def _theme(self, i):
         from PySide6.QtWidgets import QApplication
-        T.apply("ember" if i == 1 else "dark")
+        T.apply("light" if i == 1 else "dark")
         app = QApplication.instance()
         if app:
             app.setStyleSheet(T.qss())
@@ -520,7 +520,7 @@ class SetupWizard(QDialog):
     def _finish(self):
         s = self.s
         from . import i18n
-        s.set("theme", "ember" if self.theme.index() == 1 else "dark")
+        s.set("theme", "light" if self.theme.index() == 1 else "dark")
         s.set("lang", i18n.LANG)
         self.lang_changed = i18n.LANG != self._lang0
         s.set("ui_scale", [0.75, 0.85, 1.0, 1.15][self.uiscale.index()])

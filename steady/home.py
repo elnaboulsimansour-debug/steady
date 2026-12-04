@@ -3,7 +3,7 @@
 Left: the LED panel. It is the drop target and the open button in one; the message is written by its own dots,
 dots near the cursor light up, and the whole panel lights when a file is dragged over Steady.
 Right: the files you worked on (the most common reason to be here), then the few other ways in.
-Everything is painted, so it follows the theme accent (green in Dark, amber in Ember) and the language."""
+Everything is painted, so it follows the theme accent (a brighter green in Dark, a deeper one in Light) and the language."""
 import functools
 import math
 import os
@@ -445,6 +445,7 @@ class Home(QWidget):
     openPhoto = Signal()
     openAudio = Signal()
     searchFor = Signal(str)
+    aiPick = Signal(str)
     openPath = Signal(str)
     openPaths = Signal(list)
     tutorial = Signal()
@@ -518,17 +519,18 @@ class Home(QWidget):
         for c in (self.c_tut, self.c_batch, self.c_keys):
             right.addWidget(c)
         right.addSpacing(26)
-        # what is new: each row opens the search with the feature already typed in
-        self.new_head = DotHeading("New")
+        # the AI tools only Steady has: each row asks for a file, then opens that tool on it
+        self.new_head = DotHeading("AI tools")
         right.addWidget(self.new_head)
         right.addSpacing(4)
         self.new_rows = []
-        for ic, title, sub, query in (("captions", "Auto captions", "speech to readable captions, one click", "captions"),
-                                      ("mic", "AI voice clean-up", "background noise out of speech", "voice clean"),
-                                      ("image", "Cut out the background", "a transparent PNG from any photo", "cut out"),
-                                      ("gift", "What's new", "everything new in this version", "__whatsnew")):
+        for ic, title, sub, key in (("scissors", "Cut the ums and pauses", "in one click", "ghost"),
+                                    ("user-round-x", "Remove the background", "from a whole video", "bg_video"),
+                                    ("palette", "Clone a vibe", "from any photo", "vibe"),
+                                    ("ratio", "Every format at once", "9:16, 1:1, 16:9", "formats"),
+                                    ("doc", "Edit with any AI chat", "ChatGPT or any other", "astext")):
             row = LinkRow(ic, title, sub)
-            row.clicked.connect(lambda _=False, q=query: self.searchFor.emit(q))
+            row.clicked.connect(lambda _=False, k=key: self.aiPick.emit(k))
             right.addWidget(row)
             self.new_rows.append(row)
         right.addStretch(1)
@@ -599,16 +601,22 @@ class Home(QWidget):
         super().hideEvent(e)
 
     # ---------------------------------------------------------------- events
+    def _zone(self):
+        if getattr(self, "_dz", None) is None:
+            from .dropzone import DropOverlay
+            self._dz = DropOverlay(self, "home")
+        return self._dz
+
     def dragEnterEvent(self, e):
         if e.mimeData().hasUrls():
             e.acceptProposedAction()
-            self.panel.set_hot(True)
+            self._zone().show_for(e.mimeData())
 
     def dragLeaveEvent(self, e):
-        self.panel.set_hot(False)
+        self._zone().hide_zone()
 
     def dropEvent(self, e):
-        self.panel.set_hot(False)
+        self._zone().hide_zone()
         paths = [u.toLocalFile() for u in e.mimeData().urls() if u.isLocalFile()]
         if paths:
             self.openPaths.emit(paths)

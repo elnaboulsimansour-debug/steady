@@ -1,4 +1,4 @@
-"""Steady main window: spatial timeline, contextual inspector, dark and ember themes."""
+"""Steady main window: spatial timeline, contextual inspector, dark and light themes."""
 import math
 import os
 import threading
@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (QDialog, QApplication, QFileDialog, QGridLayout, 
 from . import motion, perf, upscale
 from .panel import Panel
 from .photo_mode import PhotoMode
+from .ai_actions import AIMixin
 from .photostrip import PhotoStrip
 from .rail import ToolRail
 from .grade_panel import GradePanel
@@ -46,7 +47,7 @@ TOOL_HINT = {"box": "Drag a rectangle over the subject.", "ellipse": "Drag to dr
              "lasso": "Draw freehand around the subject. Release to close the shape.", "brush": "Paint over the subject. Scroll to change brush size."}
 ASPECTS = ("9:16", "1:1", "16:9")
 DEFAULT = dict(grade=None, mask=None, stab=False, smooth=55, edges=0, ax=[True, True, True], level=False, rs=False, rsa=60, mz=160, lock=0, ls=100,
-               look_path="", look_s=85, look_g=50, look_k=85, fx=None, fx_look=None, lk="", lk_s=100, fr_on=False, fr_asp=[True, True, False], fr_s=50, fr_z=100, gyro=False, ai_fill=False)
+               look_path="", look_s=85, look_g=50, look_k=85, fx=None, fx_look=None, lk="", lk_s=100, fr_on=False, fr_asp=[True, True, False], fr_s=50, fr_z=100, gyro=False, ai_fill=False, bg=None)
 INFO = dict(
     footage="Pick what you filmed. Each choice sets a good starting smoothness. Fine-tune it with the slider.",
     smooth="How much camera movement is removed. Low keeps natural motion, high gives a locked-off tripod look. Auto measures how shaky your clip is and suggests a value.",
@@ -75,7 +76,7 @@ INFO = dict(
     export="Renders the whole timeline to a new file (audio and titles included). With Framing on it writes every chosen format. While it runs this button becomes Cancel.",
     open="Start a new project from a video. You can also drag videos onto the timeline.",
     batch="Stabilize every video in a folder with the current settings. Results go into a 'Steady' subfolder.",
-    settings="Appearance (dark/ember), simple or pro interface, performance profile, preview quality, encoder, export quality, tracking precision, AI device and more.",
+    settings="Appearance (dark/light), simple or pro interface, performance profile, preview quality, encoder, export quality, tracking precision, AI device and more.",
     tutorial="Take the guided tour: Steady opens sample files and shows every tool, live, in this window.",
     play="Plays the clip with every effect applied live. Space bar works too. Arrow keys step frame by frame.",
     timeline="Each clip is a stack: alternate takes and B-roll sit above and below it. Alt+Up / Alt+Down (or [ and ]) swaps takes in place without changing the length. Hover the cut between clips to roll it, hover just inside an edge to ripple-trim, hover a gap to close it. Drop files here to add clips, or onto a clip to add a take.",
@@ -200,6 +201,12 @@ def plan_from_settings(st, d, look, cl=None, in_f=0, n=0):
     plan.grade = Grade(**gd) if isinstance(gd, dict) else gd
     plan.mask = Mask(**mk) if isinstance(mk, dict) else mk
     plan.fx = merge_fx(d.get("fx_look"), d.get("fx"))
+    bg = d.get("bg") or {}
+    if bg.get("mode") in ("blur", "colour", "dim", "image"):
+        from . import video_bg as VB
+        m = VB.load(st.path)
+        if m is not None:
+            plan.bg = (m, bg["mode"], float(bg.get("amount", 70)), bg.get("colour", "#00b140"), bg.get("image", ""))
     return plan
 
 
@@ -215,7 +222,7 @@ def merge_fx(look_fx, user_fx):
     return {k: v for k, v in out.items() if v}
 
 
-class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
+class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
     def __init__(self, store: Store):
         super().__init__()
         self.store = store
@@ -380,11 +387,10 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
             self.beta.setToolTip(i18n.t("This is a test version. More > Report a problem tells us what breaks."))
             h.addSpacing(4)
             h.addWidget(self.beta, 0, Qt.AlignVCenter)
-        self.led = Led()                                   # busy / ready light, next to the name
-        h.addSpacing(2)
-        h.addWidget(self.led)
-        h.addSpacing(10)
-        self.meta = QLabel("NO VIDEO LOADED")
+        self.led = Led()                                   # kept for the code that sets it; not shown (Export shows work)
+        self.led.hide()
+        h.addSpacing(12)
+        self.meta = QLabel("")
         self.meta.setObjectName("muted")
         self.meta.setFont(T.mono(12, False, 0))
         h.addWidget(self.meta)
@@ -527,6 +533,8 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
         self.pv.textOpen.connect(self._text_open_on_video)
         from .livescope import LiveScope
         self.scope = LiveScope(self.pv)                 # what Steady sees while it analyses
+        from .loader import MediaLoader
+        self.loader = MediaLoader(self.pv, area=self.pv._area)     # READING FOOTAGE / DEVELOPING
         self.comp = CompanionColumn()
         self.comp.hide()
         prow.addWidget(self.pv, 1)
@@ -538,6 +546,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
         self.home.openPhoto.connect(self.pick_photo)
         self.home.openAudio.connect(self.pick_audio)
         self.home.searchFor.connect(self.search_for)
+        self.home.aiPick.connect(self.home_ai)
         self.home.openPath.connect(lambda pth: self.open_paths([pth], "home"))
         self.home.openPaths.connect(lambda ps: self.open_paths(ps, "home"))
         self.home.tutorial.connect(self.open_tutorial)
@@ -572,7 +581,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
         for w in (self.playbtn, self.clock):
             tr.addWidget(w)
         tr.addWidget(self.tl, 1)
-        tr.addWidget(self.fcount)
+        self.fcount.hide()                                 # the clock already says where you are
         self.b_orig = QPushButton("  Before")
         self.b_orig.setObjectName("orig")
         self.b_orig.setIcon(icon("eye", T.MUTED, 16))
@@ -603,6 +612,8 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
             b.clicked.connect(slot)
             if txt == "Captions":
                 self.b_captions = b
+            if txt == "Take":                          # alternate takes are a Pro idea
+                self.b_take = b
             tb.addWidget(b)
             tb.addWidget(InfoButton(txt, info))
         self._studio_toolbar(tb)
@@ -663,6 +674,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
         self.proj_p.addText.connect(self.add_text)
         self.ix_none = self.morph.add(self.proj_p)
         self._studio_contexts()
+        self._ai_init()
         il.addWidget(self.morph, 1)
         il.addWidget(hairline())
         self.status = Ticker("DROP A VIDEO TO START")
@@ -679,7 +691,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
         self.morph.switch(self.ix_none)
         self._editor_chrome(False)
 
-    SIMPLE_HIDE = ("Clone vibe", "Transcript", "Pacing", "Multiverse", "Manifest", "Gyro")
+    SIMPLE_HIDE = ("Gyro",)            # the AI page opens the rest in both modes
 
     def set_mode(self, mode):
         """Simple hides the advanced accordions; Pro shows everything."""
@@ -691,6 +703,8 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
             self.tlw.set_headers(not simple)
         for b in getattr(self, "studio_btns", []):
             b.setVisible(not simple)
+        if hasattr(self, "b_take"):
+            self.b_take.setVisible(not simple)
         if hasattr(self, "rail"):
             self.rail.set_mode(mode)
         self._sync_steps()
@@ -737,6 +751,8 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
     def rail_picked(self, key):
         """One click on the rail = open that activity and put the inspector on it."""
         self.rail.select(key)
+        if key == "ai":
+            return self.ai_open()
         if key == "text":
             if self.project.texts:
                 self.tlw.select("text", len(self.project.texts) - 1)
@@ -860,7 +876,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
                 self.strip_btns.insertWidget(0, self.b_orig)
         elif self.b_orig.parentWidget() is self.strip_w:
             self._tr.insertWidget(self._tr_orig_i, self.b_orig)
-        for w in (self.playbtn, self.clock, self.tl, self.fcount):
+        for w in (self.playbtn, self.clock, self.tl):
             w.setVisible(not photo)
         self.go.setVisible(not photo and self.ip.isVisibleTo(self))   # photos save as photos; Home has no export
         self.go_img.setObjectName("primary")
@@ -882,14 +898,22 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
             return True
         return super().eventFilter(obj, e)
 
-    def show_audio_studio(self, path, for_clip=None):
-        """The Audio studio, full window (Home's "Open audio", or a clip's "Edit in Audio studio")."""
+    def show_audio_studio(self, path, for_clip=None, then=None):
+        """The Audio studio, full window (Home's "Open audio", or a clip's "Edit in Audio studio"). It opens at
+        once with the LISTENING loader while the sound decodes; then(ok) runs when the sound is in."""
         self.stop_play()
-        if not self.audio_studio.open(path, for_clip):
-            return False
+        was = self.stack.currentIndex()
         from .widgets import crossfade
         crossfade(self, lambda: (self.stack.setCurrentIndex(2), self._editor_chrome(False)), 260)
         self.audio_studio.setFocus()
+
+        def done(ok):
+            if not ok and self.stack.currentIndex() == 2:      # nothing to show: back where we came from
+                self.stack.setCurrentIndex(was)
+                self._editor_chrome(was == 1)
+            if then:
+                then(ok)
+        self.audio_studio.open_async(path, for_clip, done)
 
     def edit_clip_audio(self):
         if self.cl is None or self.busy or self.st is None:
@@ -1198,6 +1222,13 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
         self.worker.start()
 
     def on_progress(self, v):
+        if self.busy == "prep":
+            self.loader.set_progress(v)
+            self.scope.progress = v
+            # the live analysis view takes over once Steady is reading motion (and the loader has been seen)
+            if self.store.get("live_scope") and getattr(self.st_loading(), "live", None) is not None \
+                    and time.perf_counter() - self.t_start > 1.6:
+                self.loader.done()
         self.bar.setValue(int(v * 1000))
         self.go.set_progress(v)
         self.go.setText(f"{i18n.t('Cancel') if self.busy in ('export', 'batch', 'download') else i18n.t('Working')}  {int(v * 100)}%")
@@ -1205,9 +1236,17 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
         eta = f"   ETA {tfmt(el * (1 - v) / v)}" if v > 0.02 and self.busy in ("export", "batch") else ""
         self.say(f"{self.label} {int(v * 100)}%{eta}")
 
+    def st_loading(self):
+        """The stabilizer of the clip being prepared."""
+        try:
+            return self.stabs.get(self.cl.take.path) if self.cl is not None else None
+        except Exception:
+            return None
+
     def finish(self, kind, err):
         if kind == "prep":
             self.scope.stop()
+            self.loader.done()
         self.busy = None
         self.lock_ui(False)
         self.go.setProperty("busy", False)
@@ -1261,7 +1300,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
                     look_g=self.ls_g.value(), look_k=self.ls_k.value(), fr_on=self.fr_on.isChecked(),
                     fr_asp=[t.isChecked() for t in self.fr_asp], fr_s=self.fr_s.value(), fr_z=self.fr_z.value(), gyro=self.gyro_on.isChecked(), ai_fill=self.ai_fill.isChecked(),
                     grade=self._cur_grade()[0].dict(), mask=self._cur_grade()[1].dict(),
-                    **{k: (self.cl.settings.get(k) if self.cl is not None else DEFAULT[k]) for k in ("fx", "fx_look", "lk", "lk_s")})
+                    **{k: (self.cl.settings.get(k) if self.cl is not None else DEFAULT[k]) for k in ("fx", "fx_look", "lk", "lk_s", "bg")})
 
     def apply(self, d):
         d = dict(DEFAULT, **d)
@@ -1320,9 +1359,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
         self.touch()
 
     # ============================================================== projects
-    VIDEO_X = (".mp4", ".mov", ".mkv", ".avi", ".m4v", ".webm", ".mts", ".m2ts", ".3gp", ".wmv")
-    PHOTO_X = (".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff")
-    AUDIO_X = (".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".wma", ".aiff", ".aif")
+    from .dropzone import VIDEO_X, PHOTO_X, AUDIO_X
 
     def kind_of(self, path):
         e = os.path.splitext(path)[1].lower()
@@ -1360,9 +1397,11 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
                 self.toast.say(i18n.t("Sound files are in the media bin - double-click one to open it in the Audio studio")
                                + f" ({len(aud)})", "info")
         elif aud:
-            if self.show_audio_studio(aud[0]) is not False and len(aud) > 1:
-                n = sum(1 for a in aud[1:] if self.audio_studio.append(a))
-                self.toast.say(i18n.t("Joined the sound files in order - Undo separates them") + f" ({n + 1})", "done")
+            def joined(ok, rest=aud[1:]):
+                if ok and rest:
+                    n = sum(1 for a in rest if self.audio_studio.append(a))
+                    self.toast.say(i18n.t("Joined the sound files in order - Undo separates them") + f" ({n + 1})", "done")
+            self.show_audio_studio(aud[0], then=joined)
         if bad:
             self.toast.say(i18n.t("Skipped - Steady cannot open these") + ": " + ", ".join(bad[:3])
                            + (f" +{len(bad) - 3}" if len(bad) > 3 else ""), "error")
@@ -1373,6 +1412,11 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
             fn()
         elif tries > 0:
             QTimer.singleShot(200, lambda: self.when_idle(fn, tries - 1))
+
+    def home_ai(self, key):
+        """An AI tool picked on Home: choose a video, and it opens on that tool."""
+        self._pending_ai = key
+        self.pick_file()
 
     def pick_file(self):
         if self.busy:
@@ -1464,6 +1508,11 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
             QMessageBox.warning(self, "Steady", str(e))
             return
         self.stabs[path] = st
+        if getattr(self.cl.take, "photo", ""):          # a photo: nothing to analyse, open it straight away
+            st.still()
+            self.loader.play("photo", getattr(self.cl.take, "photo", ""))
+            self.enter()
+            return
         use_proxy = self.store.get("proxy")
 
         def job(pr, cancel):
@@ -1473,9 +1522,14 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
             else:
                 st.analyze(pr, cancel, track_width=pw)
         self.go.setEnabled(False)
+        secs = st.n_est / st.fps if st.n_est else 0
+        self.meta.setText(os.path.basename(path))
+        self.loader.play("video", path, info=f"{os.path.basename(path)}   ·   {st.w} × {st.h}   ·   {st.fps:.0f} fps   ·   "
+                         f"{int(secs // 60)}:{int(secs % 60):02d}", frames=st.n_est)
         self.start("prep", job, "PREPARING" if use_proxy and st.w >= 1500 else "ANALYZING", then=self.enter)
         if self.store.get("live_scope"):
             self.scope.watch(st, "ANALYZING")
+        self.loader.raise_()
 
     def enter(self):
         c = self.cl
@@ -1511,6 +1565,10 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
             # a fresh load lands you straight in the clip's controls, not an empty panel
             self.tlw.select("video", self.cur)
             self.set_context("video", self.cur)
+        key = getattr(self, "_pending_ai", None)
+        if key:                                            # came from an AI row on Home: open that tool
+            self._pending_ai = None
+            QTimer.singleShot(250, lambda k=key: (self.ai_open(), self.ai_p.flash(k)))
 
     def refresh_range(self, local=None):
         c, st = self.cl, self.st
@@ -1614,7 +1672,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
 
     def set_context(self, kind, idx):
         tr = i18n.t
-        names = {"transcript": tr("Transcript"), "manifest": tr("Project as text"),
+        names = {"transcript": tr("Transcript"), "manifest": tr("Project as text"), "ai": tr("AI tools"),
                  "video": (tr("Photo") if self.is_photo() else f"{tr('Clip')} {idx + 1}"),
                  "audio": f"{tr('Sound')}  ·  {tr('Clip')} {idx + 1}", "text": f"{tr('Title')} {idx + 1}",
                  "none": tr("Project")}
@@ -1627,7 +1685,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
             elif kind == "video" and self.is_photo():
                 self.rail.select("colour")
         self.go_img.setVisible(bool(self.cl is not None and getattr(self.cl.take, "photo", "")))
-        ix = {"transcript": self.ix_transcript, "manifest": self.ix_manifest, "video": self.ix_video,
+        ix = {"transcript": self.ix_transcript, "manifest": self.ix_manifest, "video": self.ix_video, "ai": self.ix_ai,
               "audio": self.ix_audio, "text": self.ix_text, "none": self.ix_none}[kind]
         if kind == "video" and self.is_photo():                 # photos get the Develop panel, not the video one
             ix = self.ix_photo
@@ -2227,6 +2285,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
     def open_settings(self):
         if self.busy:
             return
+        old_theme = T.NAME
         dlg = SettingsDialog(self.store, self.ai_ok, self)
         if dlg.exec():
             if getattr(dlg, "lang_changed", False):
@@ -2241,7 +2300,10 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
                     _U.restart()
                     return
             self.prof = perf.resolve(self.store.get("perf"))
-            T.apply(self.store.get("theme"))
+            if getattr(dlg, "theme_changed", False) and not getattr(dlg, "lang_changed", False):
+                if self.theme_restart(old_theme):
+                    return
+            T.apply(old_theme if getattr(dlg, "theme_changed", False) else self.store.get("theme"))
             QApplication.instance().setStyleSheet(T.qss())
             self.refresh_icons()
             self.set_mode(self.store.get("mode"))
@@ -2254,6 +2316,27 @@ class Main(PhotoMode, GradePanel, StudioMixin, QWidget):
             self.home.refresh()
             self.update()
             self.replan()
+
+    def theme_restart(self, old=None):
+        """Light and dark are switched with a quick restart (every panel is built in the new colours; the open
+        project comes straight back). Returns True when Steady is restarting."""
+        from PySide6.QtWidgets import QMessageBox
+        name = i18n.t(T.THEME_LABELS.get(self.store.get("theme"), "Dark theme"))
+        if QMessageBox.question(self, "Steady", i18n.t("Switch to {} now? Steady restarts and reopens your project.")
+                                .replace("{}", name)) == QMessageBox.Yes:
+            try:
+                self.autosave()
+            except Exception:                    # noqa
+                pass
+            from . import updater as _U
+            _U.restart()
+            return True
+        # later: keep this session as it is; the new theme is used from the next start
+        T.apply(old or T.NAME)
+        QApplication.instance().setStyleSheet(T.qss())
+        for wd in QApplication.instance().allWidgets():
+            wd.update()
+        return False
 
     def paintEvent(self, e):
         QPainter(self).fillRect(self.rect(), QColor(T.BG))

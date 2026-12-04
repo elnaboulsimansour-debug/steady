@@ -151,14 +151,12 @@ def build(w):
     add("Auto tone", "Photo", lambda: w.photo_p.autoTone.emit(), ok=photo)
     # ---- look of the app
     def theme(name):
+        if T.NAME == name:
+            return
         w.store.set("theme", name)
-        T.apply(name)
-        from PySide6.QtWidgets import QApplication
-        QApplication.instance().setStyleSheet(T.qss())
-        w.refresh_icons()
-        w.update()
+        w.theme_restart()
     add("Theme: Dark", "Appearance", lambda: theme("dark"))
-    add("Theme: Ember", "Appearance", lambda: theme("ember"))
+    add("Theme: Light", "Appearance", lambda: theme("light"))
     add("Mode: Simple", "Appearance", lambda: (w.store.set("mode", "simple"), w.set_mode("simple")))
     add("Mode: Pro", "Appearance", lambda: (w.store.set("mode", "pro"), w.set_mode("pro")))
     return C
