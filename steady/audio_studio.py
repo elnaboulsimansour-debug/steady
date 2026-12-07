@@ -15,7 +15,7 @@ import time
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPen
+from PySide6.QtGui import QColor, QImage, QKeySequence, QPainter, QPen
 from PySide6.QtWidgets import (QFileDialog, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton, QScrollArea,
                                QSizePolicy, QVBoxLayout, QWidget)
 
@@ -112,6 +112,58 @@ class WaveView(QWidget):
         self.buf, self.view, self.play, self.sel, self.beats = None, (0, 1), 0, None, []
         self.spec, self._spec_img, self._spec_key = False, None, None
         self._drag, self._hover = None, None
+
+    def _wave_images(self, W, top, bot, a, b, mid):
+        """The dot waveform for the current view, as (not yet played, played) pictures, cached until the sound, the
+        view, the size or the theme changes. Built from one ready-drawn dot per colour, tiled with numpy (a few ms)."""
+        dpr = self.devicePixelRatioF()
+        key = (a, b, W, int(top), int(bot), id(self.buf), len(self.buf), T.GREEN, T.TEXT, T.is_light(), dpr)
+        if getattr(self, "_wkey", None) == key:
+            return self._wimg
+        pitch = 5.0
+        cols = max(1, int(W / pitch))
+        lo, hi, rms = A.peaks(self.buf, a, b, cols)
+        rows = max(4, int((bot - top) / pitch))
+        half = rows // 2
+        hv = np.minimum(1.0, np.maximum(np.abs(np.asarray(hi)), np.abs(np.asarray(lo))))
+        n_on = (hv * rows / 2 + 0.5).astype(int)
+        n_rms = (np.minimum(1.0, np.asarray(rms) * 1.4) * rows / 2 + 0.5).astype(int)
+        k = np.abs(np.arange(-half, half + 1))[:, None]                  # (R, 1) distance from the middle row
+        kind = np.where(k <= n_rms[None, :], 2, np.where(k <= n_on[None, :], 1, 0))   # 0 unlit, 1 peak, 2 body
+        green, dim, faint = QColor(T.GREEN), QColor(T.GREEN), QColor(T.TEXT)
+        body = QColor(T.MUTED if T.is_light() else T.TEXT)      # ink on paper is lighter than light on black
+        dim.setAlpha(110)
+        faint.setAlpha(16 if T.is_light() else 28)
+        cell = max(2, int(round(pitch * dpr)))
+
+        def dot(col):                                          # one 3 px round dot in a cell, as premultiplied RGBA
+            im = QImage(cell, cell, QImage.Format_RGBA8888_Premultiplied)
+            im.fill(Qt.transparent)
+            q = QPainter(im)
+            q.setRenderHint(QPainter.Antialiasing)
+            q.setPen(Qt.NoPen)
+            q.setBrush(col)
+            q.drawEllipse(QPointF(cell / 2, cell / 2), 1.5 * dpr, 1.5 * dpr)
+            q.end()
+            return np.frombuffer(im.constBits(), np.uint8).reshape(cell, im.bytesPerLine() // 4, 4)[:, :cell].copy()
+        iw, ih = max(1, int(W * dpr)), max(1, int((bot - top) * dpr))
+        y0 = int(round(((mid - top) - half * pitch - pitch / 2) * dpr))
+        out = []
+        for main in (body, green):
+            sprites = np.stack([dot(faint), dot(dim), dot(main)])        # (3, cell, cell, 4)
+            tiles = sprites[kind]                                        # (R, C, cell, cell, 4)
+            block = tiles.transpose(0, 2, 1, 3, 4).reshape(kind.shape[0] * cell, kind.shape[1] * cell, 4)
+            canvas = np.zeros((ih, iw, 4), np.uint8)
+            ys, ye = max(0, y0), min(ih, y0 + block.shape[0])
+            xe = min(iw, block.shape[1])
+            if ye > ys and xe > 0:
+                canvas[ys:ye, :xe] = block[ys - y0:ye - y0, :xe]
+            canvas = np.ascontiguousarray(canvas)
+            img = QImage(canvas.data, iw, ih, iw * 4, QImage.Format_RGBA8888_Premultiplied).copy()
+            img.setDevicePixelRatio(dpr)
+            out.append(img)
+        self._wkey, self._wimg = key, tuple(out)
+        return self._wimg
 
     def set_buf(self, buf):
         self.buf = buf
@@ -242,32 +294,17 @@ class WaveView(QWidget):
                 self._spec_key = key
             p.drawImage(QRectF(0, top, W, bot - top), self._spec_img)
         else:
-            # LED waveform: columns of dots; brighter where already played
-            pitch = 5.0
-            cols = max(1, int(W / pitch))
-            lo, hi, rms = A.peaks(self.buf, a, b, cols)
-            p.setPen(Qt.NoPen)
-            green, dim, faint = QColor(T.GREEN), QColor(T.GREEN), QColor(T.TEXT)
-            body = QColor(T.MUTED if T.is_light() else T.TEXT)      # ink on paper is lighter than light on black
-            dim.setAlpha(110)
-            faint.setAlpha(16 if T.is_light() else 28)
-            rows = max(4, int((bot - top) / pitch))
-            for ci in range(cols):
-                x = ci * pitch + pitch / 2
-                s_here = a + (b - a) * ci / cols
-                hv = max(abs(float(hi[ci])), abs(float(lo[ci])))
-                n_on = int(min(1.0, hv) * rows / 2 + 0.5)
-                n_rms = int(min(1.0, float(rms[ci]) * 1.4) * rows / 2 + 0.5)
-                played = s_here < self.play
-                for k in range(-rows // 2, rows // 2 + 1):
-                    y = mid + k * pitch
-                    if abs(k) <= n_rms:
-                        p.setBrush(green if played else body)
-                    elif abs(k) <= n_on:
-                        p.setBrush(dim)
-                    else:
-                        p.setBrush(faint)
-                    p.drawEllipse(QPointF(x, y), 1.5, 1.5)
+            # LED waveform: columns of dots, brighter where already played. The dots are drawn once into two
+            # pictures (as played / not yet played) and only the split point moves during playback: redrawing
+            # every dot each frame took ~110 ms on a 5-minute file while playback asks for a frame every 33 ms.
+            body_img, played_img = self._wave_images(W, top, bot, a, b, mid)
+            xp = max(0.0, min(float(W), self._s2x(self.play)))
+            if xp > 0:
+                p.drawImage(QRectF(0, top, xp, bot - top), played_img, QRectF(0, 0, xp * played_img.devicePixelRatio(),
+                                                                                (bot - top) * played_img.devicePixelRatio()))
+            if xp < W:
+                d = body_img.devicePixelRatio()
+                p.drawImage(QRectF(xp, top, W - xp, bot - top), body_img, QRectF(xp * d, 0, (W - xp) * d, (bot - top) * d))
         # beats
         if self.beats:
             c = QColor(T.GREEN)
@@ -532,7 +569,9 @@ class AudioStudio(QWidget):
             QMessageBox.information(self, "Steady", i18n.t("This file has no sound."))
             return False
         except Exception as e:                         # noqa
-            QMessageBox.warning(self, "Steady", i18n.t("Steady could not read the sound of this file.") + f"\n\n{e}")
+            from .errors import log
+            log(f"audio open: {type(e).__name__}: {e}")
+            QMessageBox.warning(self, "Steady", i18n.t("Steady could not read the sound of this file."))
             return False
         self.buf, self.path, self.for_clip = buf, path, for_clip
         self.undo_stack, self.redo_stack, self.history = [], [], []
@@ -646,9 +685,13 @@ class AudioStudio(QWidget):
             return int(self.wave.sel[0]), int(self.wave.sel[1])
         return 0, len(self.buf)
 
+    UNDO_BYTES = 1_500_000_000      # undo keeps whole copies of the sound: on a long file 12 of them can fill memory
+
     def _push(self, label):
         self.undo_stack.append((self.buf, label, list(self.history)))
         self.undo_stack = self.undo_stack[-self.MAX_UNDO:]
+        while len(self.undo_stack) > 1 and sum(b.nbytes for b, _l, _h in self.undo_stack) > self.UNDO_BYTES:
+            self.undo_stack.pop(0)                         # the oldest steps go first; the last one always stays
         self.redo_stack = []
 
     def _set(self, buf, label):
@@ -716,13 +759,17 @@ class AudioStudio(QWidget):
                     out = np.concatenate([pre, seg, post])
                 self._done.emit(out, label, "")
             except Exception as e:                         # noqa
-                self._done.emit(None, label, str(e))
+                self._last_exc = e
+                self._done.emit(None, label, str(e) or type(e).__name__)
         threading.Thread(target=work, daemon=True).start()
 
     def _finished(self, out, label, err):
         self.busy = False
         if err or out is None:
-            QMessageBox.warning(self, "Steady", f"{i18n.t(label)}: {err}")
+            from .errors import log, plain
+            exc = getattr(self, "_last_exc", None) or RuntimeError(err)
+            log(f"audio tool {label}: {type(exc).__name__}: {exc}")
+            QMessageBox.warning(self, "Steady", i18n.t(label) + ": " + i18n.t(plain(exc)[0]))
             self._refresh()
             return
         self._push(label)
@@ -923,8 +970,10 @@ class AudioStudio(QWidget):
             self.toggle()
         elif k in (Qt.Key_Delete, Qt.Key_Backspace):
             self.cut()
-        elif e.matches(e.StandardKey.Undo) if hasattr(e, "matches") else False:
+        elif e.matches(QKeySequence.StandardKey.Undo):    # the standard keys live on QKeySequence, not the event
             self.undo()
+        elif e.matches(QKeySequence.StandardKey.Redo):
+            self.redo()
         else:
             super().keyPressEvent(e)
 
@@ -941,7 +990,9 @@ class AudioStudio(QWidget):
             A.save(p, self.buf)
             self.status.setText(i18n.t("Saved") + "  " + os.path.basename(p))
         except Exception as e:                             # noqa
-            QMessageBox.warning(self, "Steady", str(e))
+            from .errors import log, plain
+            log(f"audio save: {type(e).__name__}: {e}")
+            QMessageBox.warning(self, "Steady", i18n.t(plain(e)[0]))
 
     def _use(self):
         if self.buf is None or self.for_clip is None:

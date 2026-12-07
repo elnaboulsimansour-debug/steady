@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QInputDialog
 
 from . import photo as P
 from . import photo_fx as FX
-from .photo_panel import FRAMES, LOCAL_KINDS, TAB_LABELS, TABS
+from .photo_panel import FRAMES, LOCAL_KINDS, TAB_LABELS, TABS, heal_radius
 
 HIST_MAX = 80
 REGIONS = ("sh", "mid", "hi")
@@ -45,6 +45,7 @@ class PhotoMode:
         pp.pointRemove.connect(self._photo_point_remove)
         pp.pointSelected.connect(self._photo_point_select)
         pp.healUndo.connect(self._photo_heal_undo)
+        pp.healSize.connect(self._photo_heal_size)
         pp.healClear.connect(self._photo_heal_clear)
         pp.snapshot.connect(self._photo_snapshot)
         pp.restore.connect(self._photo_restore)
@@ -696,7 +697,7 @@ class PhotoMode:
         if name and pp.b_pick.isChecked():
             pp.b_pick.setChecked(False)
             self.pv.set_picker(False)
-        r = (pp.value("h_size") / 100.0) if name == "heal" else 0.05
+        r = heal_radius(pp.value("h_size")) if name == "heal" else 0.05
         ed = self.photo_edit()
         if name == "brush":
             if not (0 <= self._local_i < len(ed.locals) and ed.locals[self._local_i].kind == "brush"):
@@ -736,12 +737,15 @@ class PhotoMode:
             return
         pp = self.photo_p
         if self._tool in ("heal", "brush"):
-            r = pp.value("h_size") / 100.0 if self._tool == "heal" else self.pv.paint_r
+            r = heal_radius(pp.value("h_size")) if self._tool == "heal" else self.pv.paint_r
             if self._stroke is None:
                 self._stroke = []
             last = self._stroke[-1] if self._stroke else None
             if last is None or abs(last[0] - nx) + abs(last[1] - ny) > r * 0.35:
                 self._stroke.append((nx, ny, r))
+                if self._tool == "heal":                        # show where you painted until the heal lands
+                    self.pv.heal_trail = list(self._stroke)
+                    self.pv.update()
                 if self._tool == "brush":                       # brush masks preview live
                     ed = self.photo_edit()
                     if 0 <= self._local_i < len(ed.locals):
@@ -806,6 +810,22 @@ class PhotoMode:
             self.refresh_photo(final=True)                   # heals in the background; the window stays live
         elif self._tool == "brush":
             self.store_photo_edit(ed, "Brush mask")
+
+    def _photo_heal_size(self, v):
+        """The ring under the pointer follows Brush size at once, so what you see is what gets healed."""
+        if self._tool == "heal":
+            self.pv.paint_r = heal_radius(v)
+            self.pv.update()
+
+    def photo_brush_step(self, d):
+        """[ and ]: one step smaller or bigger while the heal brush is out."""
+        if not self.is_photo() or self._tool != "heal":
+            return False
+        pp = self.photo_p
+        v = max(1, min(20, pp.value("h_size") + d))
+        pp.set_value("h_size", v)
+        self._photo_heal_size(v)
+        return True
 
     def _photo_heal_undo(self):
         if not self.is_photo():
@@ -925,6 +945,8 @@ class PhotoMode:
         if jid != self._pjob or not self.is_photo():
             return                                         # a newer render is on its way
         self.pv.set_pair(orig, out, None)
+        if self._stroke is None and self.pv.heal_trail:   # the healed picture is here: the painted trail goes
+            self.pv.heal_trail = []
         self.photo_p.hist.set_data(hist)
         self._fill_history()
         if getattr(self, "_mask_on", False) and self._mask_t.isActive():

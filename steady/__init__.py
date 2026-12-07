@@ -1,5 +1,9 @@
 """Steady - offline video, photo and audio editor."""
-__version__ = "1.0.0-beta.2"
+__version__ = "1.0.0-beta.1"
+# The numbering started again at Beta 1.0 on 2026-12-07 (the earlier betas were withdrawn). EPOCH counts those
+# restarts: an update or a release from an earlier epoch is never used, even when its number looks higher
+# (Beta 1.0 (3) of epoch 1 must not win over Beta 1.0 of epoch 2). Raise it only when the numbering restarts.
+EPOCH = 2
 
 
 def _parts(v=None):

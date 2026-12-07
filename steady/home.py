@@ -444,6 +444,7 @@ class Home(QWidget):
     openFile = Signal()
     openPhoto = Signal()
     openAudio = Signal()
+    openTemplates = Signal()
     searchFor = Signal(str)
     aiPick = Signal(str)
     openPath = Signal(str)
@@ -479,7 +480,8 @@ class Home(QWidget):
         self.c_open = StartCard("film", "Video", "Stabilise, colour, titles, export", "MP4 · MOV · MKV", primary=True)
         self.c_photo = StartCard("photo", "Photo", "Looks, light, retouch, crop", "JPG · PNG · WEBP · TIFF")
         self.c_audio = StartCard("music", "Audio", "Clean voices, music, podcasts", "WAV · MP3 · M4A")
-        for c in (self.c_open, self.c_photo, self.c_audio):
+        self.c_tpl = StartCard("layout-grid", "Template", "A whole look with titles and music", "16 READY")
+        for c in (self.c_open, self.c_photo, self.c_audio, self.c_tpl):
             cards.addWidget(c, 1)
         left.addLayout(cards)
         self.panel = ImportCard()
@@ -519,20 +521,23 @@ class Home(QWidget):
         for c in (self.c_tut, self.c_batch, self.c_keys):
             right.addWidget(c)
         right.addSpacing(26)
-        # the AI tools only Steady has: each row asks for a file, then opens that tool on it
+        # below the basics: AI tools. Each row asks for a file, then opens that tool on it. Simple mode lists
+        # the first three; Pro all five.
         self.new_head = DotHeading("AI tools")
         right.addWidget(self.new_head)
         right.addSpacing(4)
         self.new_rows = []
         for ic, title, sub, key in (("scissors", "Cut the ums and pauses", "in one click", "ghost"),
                                     ("user-round-x", "Remove the background", "from a whole video", "bg_video"),
-                                    ("palette", "Clone a vibe", "from any photo", "vibe"),
+                                    ("palette", "Copy a photo's look", "from any photo", "vibe"),
                                     ("ratio", "Every format at once", "9:16, 1:1, 16:9", "formats"),
                                     ("doc", "Edit with any AI chat", "ChatGPT or any other", "astext")):
             row = LinkRow(ic, title, sub)
+            row.key = key
             row.clicked.connect(lambda _=False, k=key: self.aiPick.emit(k))
             right.addWidget(row)
             self.new_rows.append(row)
+        self.set_mode(store.get("mode") or "simple")
         right.addStretch(1)
         from . import version_label as _vl
         self.ver = _note(i18n.t("Steady {}. Free, and it works offline.").replace("{}", _vl()), T.FAINT, 12)
@@ -547,10 +552,17 @@ class Home(QWidget):
         self.c_open.clicked.connect(self.openFile.emit)
         self.c_photo.clicked.connect(self.openPhoto.emit)
         self.c_audio.clicked.connect(self.openAudio.emit)
+        self.c_tpl.clicked.connect(self.openTemplates.emit)
         self.c_tut.clicked.connect(self.tutorial.emit)
         self.c_batch.clicked.connect(self.batchFolder.emit)
         self.c_keys.clicked.connect(self.showShortcuts.emit)
         self.refresh()
+
+    SIMPLE_ROWS = 3
+
+    def set_mode(self, mode):
+        for i, row in enumerate(self.new_rows):
+            row.setVisible(mode in ("pro", "max") or i < self.SIMPLE_ROWS)
 
     def _tick(self):
         self.anim.stop()                      # Home has no idle animation

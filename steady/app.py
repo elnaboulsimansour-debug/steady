@@ -20,6 +20,8 @@ from . import motion, perf, upscale
 from .panel import Panel
 from .photo_mode import PhotoMode
 from .ai_actions import AIMixin
+from .max_mixin import MaxMixin
+from . import modes as M
 from .photostrip import PhotoStrip
 from .rail import ToolRail
 from .grade_panel import GradePanel
@@ -32,6 +34,7 @@ from .icons import icon
 from .home import Home
 from .inspector import Accordion, AudioPanel, MorphStack, ProjectPanel, TextPanel, body
 from .look import Look
+from . import business as B
 from .preview import CompanionColumn, Preview, PreviewEngine
 from .project import Project, TextItem
 from .settings import QUALITIES, SettingsDialog, Store
@@ -102,6 +105,7 @@ class Worker(QThread):
         self._cancel = True
 
     def run(self):
+        self.exc = None
         try:
             self.fn(self.progress.emit, lambda: self._cancel)
             self.done.emit("")
@@ -109,6 +113,7 @@ class Worker(QThread):
             self.done.emit("cancelled")
         except Exception as e:      # noqa
             log(traceback.format_exc())
+            self.exc = e                     # kept, so the window can say what happened in plain words
             self.done.emit(str(e) or e.__class__.__name__)
 
 
@@ -187,7 +192,7 @@ def plan_from_settings(st, d, look, cl=None, in_f=0, n=0):
                    subject_strength=d["ls"] / 100, look=look, look_strength=d["look_s"] / 100, aspects=asp,
                    frame_smooth=0.2 + 1.3 * d["fr_s"] / 100, frame_zoom=d["fr_z"] / 100, use_gyro=use_gyro, ai_fill=bool(d.get("ai_fill")))
     if cl is not None and cl.anim != "none":
-        plan.anim = (cl.anim, in_f, n)
+        plan.anim = (cl.anim, in_f, n, dict(getattr(cl, "move", {}) or {}))
     if not d.get("stab"):
         plan.corr[:] = 0.0            # leave the picture exactly as it was filmed
         plan.zoom[:] = 1.0
@@ -222,7 +227,7 @@ def merge_fx(look_fx, user_fx):
     return {k: v for k, v in out.items() if v}
 
 
-class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
+class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, MaxMixin, QWidget):
     def __init__(self, store: Store):
         super().__init__()
         self.store = store
@@ -272,6 +277,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
         from .palette import Palette
         self.palette = Palette(self)
         self.pv.zoomChanged.connect(lambda _z: self.refresh_photo(final=True) if self.is_photo() else None)
+        self.hours_init()
 
     # ================================================================= layout
     def gpanel(self, radius=0, shadow=0, pad=14, edges="", level=0):
@@ -320,7 +326,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
         self.bin.set_used(paths)
 
     def _mode_from_bar(self, i):
-        mode = "pro" if i == 1 else "simple"
+        mode = M.MODES[i]
         self.store.set("mode", mode)
         self.set_mode(mode)
 
@@ -328,8 +334,13 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
         from PySide6.QtWidgets import QMenu
         from . import version_label as _vl
         m = QMenu(self)
+        simple, mx = M.is_simple(getattr(self, "mode", "")), self.is_max()
+        batch = (None, None, None) if simple else \
+            ("layers", "Batch: apply this edit to a whole folder" if mx else "Batch: stabilise a whole folder", self.batch)
         for ic, label, slot in (("graduation-cap", "Take the tour", self.open_tutorial),
-                                ("layers", "Batch: stabilise a whole folder", self.batch),
+                                ("layout-grid", "Templates", self.open_templates),
+                                *([batch] if batch[0] else []),
+                                *([("briefcase-business", "Business: brand, templates, review, hours", self.open_business)] if mx else []),
                                 ("keyboard", "Keyboard shortcuts", self.show_shortcuts),
                                 ("refresh-cw", "Check for updates", lambda: self.check_updates(manual=True)),
                                 ("gift", "What's new", self.show_whats_new),
@@ -401,11 +412,11 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
         shl.setSpacing(8)
         self._studio_header(shl)
         self.studio_hdr.hide()
-        # Simple / Pro, right where you work
-        self.mode_seg = Segmented(["Simple", "Pro"], 1 if self.store.get("mode") == "pro" else 0)
-        self.mode_seg.setFixedSize(128, 30)
-        self.mode_seg.setToolTip("Simple shows the essentials. Pro shows every tool, the track headers and the "
-                                 "advanced pages.")
+        # Simple / Pro / Max, right where you work
+        self.mode_seg = Segmented([M.LABELS[m] for m in M.MODES], M.index(self.store.get("mode")))
+        self.mode_seg.setFixedSize(180, 30)
+        self.mode_seg.setToolTip("Simple shows the essentials. Pro shows every editing tool. Max adds tools for "
+                                 "client and business work (free for a limited time).")
         self.mode_seg.changed.connect(self._mode_from_bar)
         self.w_mode = self.mode_seg
         h.addWidget(self.mode_seg)
@@ -414,6 +425,8 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
         self.b_redo = self._tbtn("redo-2", "Redo  (Ctrl+Shift+Z)", self.redo_any)
         h.addWidget(self.b_undo)
         h.addWidget(self.b_redo)
+        self.b_hist = self._tbtn("history", "History: go back several steps at once", self.show_history)
+        h.addWidget(self.b_hist)
         h.addSpacing(6)
         self.b_search = QPushButton("Search")
         self.b_search.setObjectName("searchbox")
@@ -551,6 +564,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
         self.home.openPaths.connect(lambda ps: self.open_paths(ps, "home"))
         self.home.tutorial.connect(self.open_tutorial)
         self.home.batchFolder.connect(self.batch)
+        self.home.openTemplates.connect(self.open_templates)
         self.home.resumeEdit.connect(self.resume_or_continue)
         self.home.showGuide.connect(self.start_guide)
         self.home.showShortcuts.connect(self.show_shortcuts)
@@ -601,7 +615,11 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
                                     ("Take", self.add_take, INFO["addtake"], "layers"),
                                     ("Title", self.add_text, INFO["addtext"], "type"),
                                     ("Captions", self.make_captions, "Auto captions: Steady listens to the clip on this "
-                                     "computer and writes what is said as timed captions you can restyle.", "captions")):
+                                     "computer and writes what is said as timed captions you can restyle.", "captions"),
+                                    ("Music", self.open_music, "Steady's own music under the whole video (free to use "
+                                     "anywhere), sound effects, and Cut to the beat.", "music"),
+                                    ("Templates", self.open_templates, "A whole look in one click: colour, motion, titles "
+                                     "and music for a kind of video.", "layout-grid")):
             b = FitButton(txt)
             b.setObjectName("tool")
             b._icon_name, b._icon_primary = ic, False
@@ -668,6 +686,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
         self.text_p.set_store(self.store)
         self.text_p.applyAll.connect(self._text_style_to_all)
         self.text_p.pinRequest.connect(self.pin_text)
+        self.text_p.captionStyle.connect(self.caption_style)
         self.ix_text = self.morph.add(scrolled([self.text_p]))
         self.ix_photo = self.morph.add(scrolled([self._photo_init()]))
         self.proj_p = ProjectPanel()
@@ -694,19 +713,26 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
     SIMPLE_HIDE = ("Gyro",)            # the AI page opens the rest in both modes
 
     def set_mode(self, mode):
-        """Simple hides the advanced accordions; Pro shows everything."""
+        """Simple hides the advanced pages; Pro shows every editing tool; Max adds the Business tools (modes.py)."""
+        mode = M.norm(mode)
         self.mode = mode
-        simple = mode != "pro"
-        if hasattr(self, "mode_seg") and self.mode_seg.index() != (0 if simple else 1):
-            self.mode_seg.setIndex(0 if simple else 1)
+        simple = M.is_simple(mode)
+        if hasattr(self, "mode_seg") and self.mode_seg.index() != M.index(mode):
+            self.mode_seg.setIndex(M.index(mode))
         if hasattr(self, "tlw"):
             self.tlw.set_headers(not simple)
         for b in getattr(self, "studio_btns", []):
             b.setVisible(not simple)
         if hasattr(self, "b_take"):
             self.b_take.setVisible(not simple)
+        if hasattr(self, "b_hist"):
+            self.b_hist.setVisible(not simple)
         if hasattr(self, "rail"):
             self.rail.set_mode(mode)
+        if hasattr(self, "home"):
+            self.home.set_mode(mode)
+        if getattr(self, "_ctx_kind", "") == "ai" and self.cl is not None:
+            self.ai_open()                                     # Simple shows fewer AI cards: rebuild the page
         self._sync_steps()
         if getattr(self, "accs", None):
             page = getattr(self, "_page", "Looks & colour")
@@ -750,6 +776,8 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
 
     def rail_picked(self, key):
         """One click on the rail = open that activity and put the inspector on it."""
+        if key == "business":
+            return self.open_business()
         self.rail.select(key)
         if key == "ai":
             return self.ai_open()
@@ -794,7 +822,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
         extra = self.PAGE_EXTRA.get(main.title, ())
         changed = getattr(self, "_page", None) != main.title
         self._page = main.title
-        simple = getattr(self, "mode", "simple") != "pro"
+        simple = M.is_simple(getattr(self, "mode", "simple"))
         for a in self.accs:
             adv = any(k.lower() in a.title.lower() for k in self.SIMPLE_HIDE)
             show = a is main or (a.title in extra and not (simple and adv))
@@ -1203,6 +1231,23 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
 
     def say(self, t):
         self.status.setText(t)
+        hl = getattr(self, "hist_labels", None)
+        if hl and not hl[-1][0] and t not in ("UNDO", "REDO"):
+            hl[-1][0] = str(t)                              # the History list names the step after what it did
+
+    def show_history(self):
+        """Pro and Max: the last steps by name; pick one to go back to just before it (each is one Undo)."""
+        from PySide6.QtWidgets import QMenu
+        labels = list(getattr(self, "hist_labels", []))
+        m = QMenu(self)
+        if not labels:
+            a = m.addAction(i18n.t("Nothing to undo yet"))
+            a.setEnabled(False)
+        for k in range(len(labels) - 1, max(-1, len(labels) - 26), -1):
+            name, when = labels[k]
+            a = m.addAction(f"{when}   {i18n.t(name.capitalize()) if name else i18n.t('Edit')}")
+            a.triggered.connect(lambda _=False, n=len(labels) - k: [self.undo() for _ in range(n)])
+        m.exec(self.b_hist.mapToGlobal(QPoint(0, self.b_hist.height() + 4)))
 
     def start(self, kind, fn, label, then=None):
         self.stop_play()
@@ -1217,6 +1262,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
         self.bar.setValue(0)
         self.say(label)
         self.worker = Worker(fn)
+        self._retry = lambda: self.start(kind, fn, label, then)     # what "Try again" on a failure runs
         self.worker.progress.connect(self.on_progress)
         self.worker.done.connect(lambda e, k=kind: self.finish(k, e))
         self.worker.start()
@@ -1262,13 +1308,8 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
             self.bar.setValue(0)
             if err == "cancelled":
                 self.say("CANCELLED")
-            elif kind == "download":
-                log(err)
-                self.toast.say(i18n.t("The speech model could not be downloaded. Check the internet connection and try again."),
-                               "error", ("Retry", lambda: self.make_captions()), ms=9000)
             else:
-                self.say("ERROR - SEE LOG IN SETTINGS")
-                QMessageBox.warning(self, "Steady", err)
+                self.show_job_error(getattr(self.worker, "exc", None) or RuntimeError(err))
             return
         self.bar.setValue(1000 if kind in ("export", "batch") else 0)
         if kind in ("export", "batch"):
@@ -1280,9 +1321,26 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
                 self.toast.say(i18n.t("Saved") + "  " + name, "done", ("Show in folder", lambda p=outs[0]: _U.reveal(p)))
             else:
                 self.toast.say("Done - saved", "done")
+            self.recent_out = outs or getattr(self, "recent_out", [])   # Business > Client review starts here
             self._last_out = None
         if then:
             then()
+
+    def show_job_error(self, exc):
+        """A background job failed: one plain sentence and the one thing to do next (try again / report)."""
+        from .errors import plain
+        text, what = plain(exc)
+        self.say("STOPPED")
+        retry = getattr(self, "_retry", None)
+        if what == "retry" and retry is not None:
+            action = ("Try again", retry)
+        elif what == "report":
+            from . import feedback
+            detail = f"{type(exc).__name__}: {exc}"
+            action = ("Report", lambda: feedback.report(self, error=detail))
+        else:
+            action = None
+        self.toast.say(text, "error", action, ms=12000)
 
     # ======================================================= settings <-> UI
     def capture(self):
@@ -1646,6 +1704,8 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
             from .titles import apply_style, style_of
             apply_style(it, style_of(self.project.texts[-1]), place=False)
             it.preset = getattr(self.project.texts[-1], "preset", "")
+        else:
+            self.brand_title(it)                   # Max: the first title starts in the brand colour and typeface
         self.project.texts.append(it)
         i = len(self.project.texts) - 1
         self.tlw.select("text", i)
@@ -1907,7 +1967,9 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
         if not self._snd.ok or self.cl is None or getattr(self, "_remap", None) is not None:
             return
         rack = self.cl.audio
-        if rack.mute:
+        from . import music as MU
+        extra = MU.settings(self.project) or getattr(self.project, "sounds", None)
+        if rack.mute and not extra:
             return
         src = rack.replace if getattr(rack, "replace", "") and os.path.isfile(rack.replace) else self.st.path
         buf = self._snd_cache.get(src)
@@ -1925,6 +1987,12 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
         if len(buf) < 2 or t is None:
             return
         g = 10 ** (rack.gain_db / 20) if rack.gain_db else 1.0
+        if extra:                                              # music and sound effects under the clip
+            pt = self.cl.start + max(0.0, t - self.cl.take.in_s)
+            mixed = MU.preview_mix(None if rack.mute else (buf if g == 1.0 else buf * g), int(t * AF.SR), self.project,
+                                   pt, max(0.1, self.cl.end - pt))
+            self._snd.play(mixed.astype(np.float32), 0)
+            return
         self._snd.play(buf if g == 1.0 else (buf * g).astype(np.float32), int(t * AF.SR))
 
     def stop_play(self):
@@ -1970,7 +2038,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
         """Show the step line only in Simple mode with a video open; tick off what is done."""
         if not hasattr(self, "steps"):
             return
-        on = (getattr(self, "mode", "simple") != "pro" and getattr(self, "cl", None) is not None and not self.is_photo()
+        on = (M.is_simple(getattr(self, "mode", "simple")) and getattr(self, "cl", None) is not None and not self.is_photo()
               and self.stack.currentIndex() == 1)
         self.steps.setVisible(on)
         if not on:
@@ -2162,27 +2230,40 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
         sheet = ExportSheet(self, max(0.5, self.project.length), int(self.st.w * f), int(self.st.h * f), default,
                             self.store.get("export_preset") or ("all" if len(aspects) > 1 else
                                                                  "vertical" if aspects == ["9:16"] else
-                                                                 "square" if aspects == ["1:1"] else "youtube"))
+                                                                 "square" if aspects == ["1:1"] else "youtube"),
+                            mode=getattr(self, "mode", "simple"), store=self.store)
         sheet.exportRequested.connect(self._export_from_sheet)
         sheet.exec()
 
     def _export_from_sheet(self, out, formats, quality):
-        self.store.set("export_preset", getattr(self.sender(), "key", "") or "")
+        sheet = self.sender()
+        self.store.set("export_preset", getattr(sheet, "key", "") or "")
+        post = getattr(sheet, "extras", None) if self.is_max() else None
         keep = self.qual.index()
         try:
             self.qual.setIndex(QUALITIES.index(quality))
-            self.run_export(out, list(formats))
+            self.run_export(out, list(formats), post=post or None)
         finally:
             self.qual.setIndex(keep)
 
-    def run_export(self, out, aspects):
+    def run_export(self, out, aspects, post=None):
+        """post (Max): dict(platforms=[keys], brand=bool, loud=bool, review=bool) - finished after the render by
+        business.deliver / review_copy."""
         f, eng, dev = self.factor(), ("photo", "animation")[self.eng.index()], self.store.get("ai_device")
         q, enc, proxy = QUALITY[QUALITIES[self.qual.index()]], self.store.get("encoder"), self.store.get("proxy")
         clusters, texts = list(self.project.clusters), self.project.texts
         stem, ext = os.path.splitext(out)
         ff = ffmpeg_path()
+        proj = self.project.clone()                           # the music settings as they are now
+        fps0 = self.st.fps if self.st is not None else 30.0
+
+        brand = B.brand_of(self.store) if post and post.get("brand") else None
+        client = self.store.get("client_name") or ""
 
         def job(pr, cancel):
+            _pr = pr
+            if post:                                       # the render is 75 %, delivering the rest
+                pr = lambda v: _pr(v * 0.75)               # noqa: E731
             tmp = tempfile.mkdtemp(prefix="steady_")
             try:
                 N = len(clusters)
@@ -2243,9 +2324,31 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
                                         "-movflags", "+faststart", final], check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             finally:
                 shutil.rmtree(tmp, ignore_errors=True)
+            from . import music as MU
+            if MU.settings(proj) or getattr(proj, "sounds", None):     # music and sound effects under everything
+                for x in fmts:
+                    fpath = out if not aspects else f"{stem}_{x.replace(':', 'x')}{ext or '.mp4'}"
+                    tmpm = fpath + ".music.mp4"
+                    if MU.mix_into(fpath, tmpm, proj, proj.length, cancel=cancel) == tmpm:
+                        os.replace(tmpm, fpath)
+            if post:
+                finals = {x: (out if not aspects else f"{stem}_{x.replace(':', 'x')}{ext or '.mp4'}") for x in fmts}
+                rev = post.get("review")
+                done = B.deliver(finals, list(post.get("platforms") or []), brand, bool(post.get("loud")),
+                                 lambda v: _pr(0.75 + v * (0.15 if rev else 0.25)), cancel)
+                if rev and done:
+                    r = os.path.splitext(done[0])[0] + "_review.mp4"
+                    B.review_copy(done[0], r, client, progress=lambda v: _pr(0.9 + v * 0.1), cancel=cancel)
+                    B.shot_list(os.path.splitext(done[0])[0] + "_shotlist.csv",
+                                [(c.start, c.end, c.take.label) for c in clusters],
+                                [(x.start, x.start + x.dur, x.text) for x in texts], fps0, client, os.path.basename(stem))
+                    done.append(r)
+                self._last_out = done
 
         self._last_out = [out] if not aspects else [f"{stem}_{x.replace(':', 'x')}{ext or '.mp4'}" for x in aspects]
         label = "EXPORTING " + (f"{len(aspects)} FORMATS" if aspects else "") + (" + AI UPSCALE" if f and not aspects else "")
+        if post and post.get("platforms"):
+            label = f"EXPORTING FOR {len(post['platforms'])} PLATFORMS"
         self.start("export", job, label.strip())
 
     def batch(self):
@@ -2264,6 +2367,9 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
         cfg = dict(DEFAULT, **self.capture())
         f, eng, dev = self.factor(), ("photo", "animation")[self.eng.index()], self.store.get("ai_device")
         q, enc = QUALITY[QUALITIES[self.qual.index()]], self.store.get("encoder")
+        mx = self.is_max()                                   # Max: the whole edit (look too) and the brand kit
+        brand = B.brand_of(self.store) if mx and B.brand_ready(B.brand_of(self.store)) else None
+        look_img = imread(cfg["look_path"]) if mx and cfg.get("look_path") and os.path.isfile(cfg["look_path"]) else None
 
         def job(pr, cancel):
             up = upscale.Upscaler(f, eng, dev) if f else None
@@ -2271,9 +2377,18 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
                 s = Stabilizer(p)
                 s.make_proxy() if self.store.get("proxy") else None
                 s.analyze(lambda v: pr((k + v * 0.3) / len(files)), cancel)
-                s.export(os.path.join(outdir, os.path.splitext(os.path.basename(p))[0] + "_steady.mp4"), quality=q, encoder=enc,
-                         upscale=up, progress=lambda v: pr((k + 0.3 + v * 0.7) / len(files)), cancel=cancel,
-                         plan=plan_from_settings(s, dict(cfg, fr_on=False, look_path=""), None))
+                L = None
+                if look_img is not None:
+                    L = Look(look_img)
+                    s.fit_look(L)
+                    L.geometry, L.skin = cfg["look_g"] / 100, cfg["look_k"] / 100
+                dst = os.path.join(outdir, os.path.splitext(os.path.basename(p))[0] + "_steady.mp4")
+                s.export(dst, quality=q, encoder=enc, upscale=up,
+                         progress=lambda v: pr((k + 0.3 + v * (0.55 if brand else 0.7)) / len(files)), cancel=cancel,
+                         plan=plan_from_settings(s, dict(cfg, fr_on=False, look_path=cfg["look_path"] if L else ""), L))
+                if brand:
+                    B.finish(dst, dst + ".part.mp4", brand, None, lambda v: pr((k + 0.85 + v * 0.15) / len(files)), cancel)
+                    os.replace(dst + ".part.mp4", dst)
 
         self.start("batch", job, f"BATCH {len(files)} VIDEOS")
 
@@ -2360,6 +2475,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
             pass
         self.engine.stop()
         self.photo_shutdown()
+        self.hours_flush()
 
     # ================================================================= shortcuts (see shortcuts.TABLE)
     def _typing(self):
@@ -2367,10 +2483,15 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
         f = QApplication.focusWidget()
         return isinstance(f, (QLineEdit, QTextEdit, QPlainTextEdit))
 
+    def _in_audio_studio(self):
+        return hasattr(self, "audio_studio") and self.stack.currentWidget() is self.audio_studio
+
     def undo_any(self):
         if self._typing():
             return
-        if self.is_photo():
+        if self._in_audio_studio():           # Ctrl+Z in the Audio studio undoes the sound edit, not the video project
+            self.audio_studio.undo()
+        elif self.is_photo():
             self.photo_undo()
         else:
             self.undo()
@@ -2378,7 +2499,9 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
     def redo_any(self):
         if self._typing():
             return
-        if self.is_photo():
+        if self._in_audio_studio():
+            self.audio_studio.redo()
+        elif self.is_photo():
             self.photo_redo()
         else:
             self.redo()
@@ -2454,6 +2577,10 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, QWidget):
 
     def tool_remove(self):
         self._photo_key_tool(self.photo_p.b_remove, "RETOUCH")
+
+    def brush_keys(self, sq):
+        if not self._typing():
+            self.photo_brush_step(-1 if sq == "[" else 1)
 
     def tool_heal(self):
         self._photo_key_tool(self.photo_p.b_heal, "RETOUCH")
@@ -2549,6 +2676,9 @@ def main():
     updater.mark_good()                          # an in-app update opened fine: keep it
     if updater.due(store):
         QTimer.singleShot(4000, w.check_updates)
+    w._upd_timer = QTimer(w, interval=4 * 3600 * 1000)              # and again every 4 hours while it stays open
+    w._upd_timer.timeout.connect(lambda: updater.due(store, 3 * 3600) and w.check_updates())
+    w._upd_timer.start()
     if want_tour or (not store.get("guide_done") and not store.get("first_run")):
         QTimer.singleShot(150, w.start_guide)
     if len(sys.argv) > 1 and os.path.isfile(sys.argv[1]):

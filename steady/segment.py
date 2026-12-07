@@ -57,6 +57,8 @@ def download(progress=None):
             if progress and total > 0:
                 progress(name, min(1.0, n * bs / total))
         urllib.request.urlretrieve(URL + os.path.basename(path), tmp, hook)
+        from . import netsafe
+        netsafe.check_pinned(tmp, os.path.basename(path))
         os.replace(tmp, path)
 
 

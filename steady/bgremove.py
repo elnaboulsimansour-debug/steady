@@ -39,6 +39,8 @@ def download(progress=None, cancel=None):
         if progress and total > 0:
             progress(min(1.0, n * bs / total))
     urllib.request.urlretrieve(URL, tmp, hook)
+    from . import netsafe
+    netsafe.check_pinned(tmp, NAME)                       # refuse a model that is not the one Steady was tested with
     os.replace(tmp, p)
 
 

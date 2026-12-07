@@ -139,16 +139,19 @@ def download_exe(progress=None, cancel=None):
                         progress(min(0.95, got / total * 0.95))
             if os.path.getsize(zp) < MIN_BYTES:
                 raise RuntimeError("download was incomplete")
+            from . import netsafe                         # this zip holds a program Steady runs: check it exactly
+            netsafe.check_pinned(zp, os.path.basename(url))
             break
         except Exception as e:      # noqa
             last = e
     else:
         raise RuntimeError(f"Could not download ({last}). Check your internet connection, or download {URLS[0]} yourself and unzip it into {d}")
+    from . import netsafe
     with zipfile.ZipFile(zp) as z:
         for n in z.namelist():
             if n.endswith("/") or n.lower().endswith((".jpg", ".mp4", ".md")):
                 continue
-            dst = os.path.join(d, n)
+            dst = netsafe.member_path(d, n)               # never outside the upscaler's folder
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             with z.open(n) as s, open(dst, "wb") as o:
                 shutil.copyfileobj(s, o)

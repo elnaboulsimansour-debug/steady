@@ -31,6 +31,7 @@ TABLE = [
     ("Photo", "O", "Select an object by clicking it (mask)", ["O"], "tool_select"),
     ("Photo", "X", "Remove an object by clicking it", ["X"], "tool_remove"),
     ("Photo", "H", "Heal brush", ["H"], "tool_heal"),
+    ("Photo", "[  /  ]", "Smaller / bigger heal brush", ["[", "]"], "brush_keys"),
     ("Photo", "B", "Mask brush", ["B"], "tool_brush"),
     ("Photo", "M", "Show / hide the selected mask", ["M"], "toggle_mask"),
     ("Photo", "W", "White-balance picker", ["W"], "tool_wb"),
@@ -51,8 +52,8 @@ def install(win):
         for sq in seqs:
             sc = QShortcut(QKeySequence(sq), win)
             sc.setContext(Qt.WindowShortcut)
-            if action == "zoom_keys":
-                sc.activated.connect(lambda sq=sq: win.zoom_keys(sq))
+            if action in ("zoom_keys", "brush_keys"):
+                sc.activated.connect(lambda sq=sq, fn=fn: fn(sq))
             else:
                 sc.activated.connect(fn)
             win._shortcuts.append(sc)

@@ -299,10 +299,12 @@ def _stroke_mask(h, w, strokes):
 
 
 _HEAL_CACHE = {}
-HEAL_WORK = 640          # long side the patch search runs at (~2.5 s for a stone-sized fill on a laptop CPU)
+HEAL_WORK = 640          # long side the patch search runs at for removed objects (~3-6 s on a laptop CPU)
+HEAL_WORK_BRUSH = 360    # ... and for heal-brush strokes: ~0.9 s instead of ~5 s, still finer than the brush
+THIN_PX = 6              # a stroke no thicker than this (at work size) is a wire or a spot: diffusion fill, instant
 
 
-def _fill_region(img, mask):
+def _fill_region(img, mask, work=HEAL_WORK):
     """Content-aware fill of one masked region: patch-based shift-map on a crop around it.
 
     Shift-map rebuilds the hole from real patches of the surroundings (texture, edges, reflections), which
@@ -315,16 +317,19 @@ def _fill_region(img, mask):
     cx0, cy0, cx1, cy1 = max(0, x0 - pad), max(0, y0 - pad), min(w, x1 + pad), min(h, y1 + pad)
     crop, cm = img[cy0:cy1, cx0:cx1], mask[cy0:cy1, cx0:cx1]
     ch, cw = crop.shape[:2]
-    s = min(1.0, HEAL_WORK / max(ch, cw))
+    s = min(1.0, work / max(ch, cw))
     sm = cv2.resize(crop, (max(8, int(cw * s)), max(8, int(ch * s))), interpolation=cv2.INTER_AREA) if s < 1 else crop
     mm = cv2.resize(cm, (sm.shape[1], sm.shape[0]), interpolation=cv2.INTER_NEAREST) if s < 1 else cm
     mm = cv2.dilate(mm, np.ones((3, 3), np.uint8))
     filled = None
+    thin = float(cv2.distanceTransform((mm > 0).astype(np.uint8), cv2.DIST_L2, 3).max()) <= THIN_PX
     try:
+        if thin:                                            # a wire, a hair, a spot: the rim's colours are right
+            raise RuntimeError("thin")
         dst = np.zeros_like(sm)
         cv2.xphoto.inpaint(sm, (255 - mm).astype(np.uint8), dst, cv2.xphoto.INPAINT_SHIFTMAP)
         filled = dst
-    except Exception:                                       # no contrib module: diffusion fallback
+    except Exception:                                       # thin, or no contrib module: diffusion fill
         filled = cv2.inpaint(sm, mm, max(3, int(min(sm.shape[:2]) * 0.02)), cv2.INPAINT_TELEA)
     if s < 1:
         filled = cv2.resize(filled, (cw, ch), interpolation=cv2.INTER_CUBIC)
@@ -357,47 +362,70 @@ def _fill_region(img, mask):
     return out
 
 
+def _heal_mask(out, m, work):
+    """Fill every separate region of mask m: LaMa when its model is installed, otherwise patch fill."""
+    try:
+        from . import neural_fill
+        eng = neural_fill.get() if neural_fill.available() else None
+        if eng is not None:                                # LaMa: a network trained to repaint what is missing
+            n, lab = cv2.connectedComponents((m > 0).astype(np.uint8))
+            for i in range(1, n):                          # each region gets context proportional to its size
+                hole = lab == i
+                ys, xs = np.nonzero(hole)
+                ctx = max(48, int(max(np.ptp(xs), np.ptp(ys)) * 0.75))
+                out = eng(out, hole, context=ctx)
+            return out
+    except Exception as ex:                                # never fail a heal: fall back, but say why
+        import sys
+        print("heal: LaMa failed, using patch fill:", ex, file=sys.stderr)
+    n, lab = cv2.connectedComponents((m > 0).astype(np.uint8))
+    for i in range(1, n):                                  # each separate region is filled on its own crop
+        out = _fill_region(out, ((lab == i) * 255).astype(np.uint8), work)
+    return out
+
+
+def _remember(key, img):
+    if key in _HEAL_CACHE:
+        _HEAL_CACHE.pop(key)
+    _HEAL_CACHE[key] = img
+    while len(_HEAL_CACHE) > 6:                            # a 12 MP photo is 36 MB per entry
+        _HEAL_CACHE.pop(next(iter(_HEAL_CACHE)))
+
+
 def heal(bgr, hl: Heal):
+    """Strokes are healed one after another, each on top of the last, and every step is remembered: a new stroke
+    costs only itself, and Undo (one stroke fewer) is instant. The old way re-healed every stroke on each change."""
     if not hl.active():
         return bgr
     out = bgr
     h, w = out.shape[:2]
     if hl.strokes or hl.objects:
-        key = (out.shape, hash(out[::31, ::29].tobytes()), repr(hl.strokes), repr(hl.objects))
+        base = (out.shape, hash(out[::31, ::29].tobytes()))
+        key = base + (repr(hl.strokes), repr(hl.objects))
         if key in _HEAL_CACHE:
             out = _HEAL_CACHE[key]
         else:
-            m = cv2.dilate(_stroke_mask(h, w, hl.strokes), np.ones((5, 5), np.uint8))
-            if hl.objects:                                  # removed objects: their selected outline, grown a
-                from . import segment                       # little so edges and contact shadows go too
+            n, start, cur = len(hl.strokes), 0, bgr
+            for k in range(n, 0, -1):                      # the longest run of strokes already healed
+                pk = base + (repr(hl.strokes[:k]), "[]")
+                if pk in _HEAL_CACHE:
+                    cur, start = _HEAL_CACHE[pk], k
+                    break
+            for k in range(start, n):
+                m = cv2.dilate(_stroke_mask(h, w, [hl.strokes[k]]), np.ones((5, 5), np.uint8))
+                cur = _heal_mask(cur, m, HEAL_WORK_BRUSH)
+                _remember(base + (repr(hl.strokes[:k + 1]), "[]"), cur)
+            if hl.objects:                                 # removed objects: their selected outline, grown a
+                from . import segment                      # little so edges and contact shadows go too
                 grow = max(3, int(min(h, w) * 0.012)) | 1
+                m = np.zeros((h, w), np.uint8)
                 for pts in hl.objects:
-                    a = segment.select(out, [tuple(p) for p in pts])
+                    a = segment.select(bgr, [tuple(p) for p in pts])
                     om = cv2.dilate((a > 0.35).astype(np.uint8) * 255, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (grow, grow)))
                     m = np.maximum(m, om)
-            done = False
-            try:
-                from . import neural_fill
-                eng = neural_fill.get() if neural_fill.available() else None
-                if eng is not None:                       # LaMa: a network trained to repaint what is missing
-                    n, lab = cv2.connectedComponents((m > 0).astype(np.uint8))
-                    for i in range(1, n):                   # each stroke gets context proportional to its size
-                        hole = lab == i
-                        ys, xs = np.nonzero(hole)
-                        ctx = max(48, int(max(np.ptp(xs), np.ptp(ys)) * 0.75))
-                        out = eng(out, hole, context=ctx)
-                    done = True
-            except Exception as ex:                       # never fail a heal: fall back, but say why
-                import sys
-                print("heal: LaMa failed, using patch fill:", ex, file=sys.stderr)
-                done = False
-            if not done:
-                n, lab = cv2.connectedComponents((m > 0).astype(np.uint8))
-                for i in range(1, n):                       # each separate stroke is filled on its own crop
-                    out = _fill_region(out, ((lab == i) * 255).astype(np.uint8))
-            if len(_HEAL_CACHE) > 6:
-                _HEAL_CACHE.pop(next(iter(_HEAL_CACHE)))
-            _HEAL_CACHE[key] = out
+                cur = _heal_mask(cur, m, HEAL_WORK)
+            _remember(key, cur)
+            out = cur
     out = out.copy()
     for x, y, r in hl.red_eyes:
         cx, cy, rr = int(x * w), int(y * h), max(2, int(r * min(w, h)))

@@ -140,6 +140,7 @@ class Preview(QWidget):
         self._cdrag = None
         self.paint = None          # photo paint mode: "heal" | "brush" | "point" | "eye" | "place"
         self.paint_r = 0.04        # brush radius, fraction of the short side
+        self.heal_trail = []       # [(nx, ny, r)] the heal stroke being painted (shown until the heal is done)
         self._painting = False
         self.overlays = []         # photo tool outlines: ("ellipse",cx,cy,rx,ry,ang,sel) / ("line",x0,y0,x1,y1,sel) / ("dot",x,y,sel)
         # zoom + pan (1.0 = fit). Animated: _zoom/_pan glide to their targets.
@@ -202,6 +203,8 @@ class Preview(QWidget):
     def set_paint(self, mode, radius=None):
         """Arm a photo paint tool. Every drag point arrives as painted(nx, ny); paintEnd() on release."""
         self.paint = mode
+        if mode is None:
+            self.heal_trail = []
         if radius is not None:
             self.paint_r = float(radius)
         self.setCursor(Qt.BlankCursor if mode in ("heal", "brush") else (Qt.PointingHandCursor if mode in ("select", "remove")
@@ -913,6 +916,20 @@ class Preview(QWidget):
                     p.setBrush(Qt.NoBrush)
                     p.setPen(QPen(col, 1.0))
                     p.drawEllipse(c, 11, 11)
+            p.restore()
+        if self.heal_trail:                              # the stroke you just painted, softly, while it heals
+            p.save()
+            c = QColor(T.GREEN)
+            c.setAlpha(90)
+            p.setPen(Qt.NoPen)
+            p.setBrush(c)
+            short = min(r.width(), r.height())
+            from PySide6.QtGui import QPainterPath
+            path = QPainterPath()
+            path.setFillRule(Qt.WindingFill)             # one even tint where dabs overlap
+            for x, y, rr in self.heal_trail:
+                path.addEllipse(QPointF(r.left() + x * r.width(), r.top() + y * r.height()), rr * short, rr * short)
+            p.drawPath(path)
             p.restore()
         if self.paint in ("heal", "brush") and self._mouse is not None and r.contains(self._mouse):
             rad = self.paint_r * min(r.width(), r.height())

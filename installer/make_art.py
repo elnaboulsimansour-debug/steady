@@ -60,11 +60,20 @@ def wordmark(f, text, cell, cx, cy, ratio=0.38, unlit=0.2, green_cols=()):
     return ox, oy, w, h
 
 
-def badge(f, x, cy, size, text="6"):
+def badge(f, x, cy, size, text=None):
+    """The green channel chip after the wordmark: 'BETA' while in beta, nothing for a final release.
+    (It used to say '6', left over from version 6.)"""
+    if text is None:
+        from steady import channel
+        text = channel().upper()
+    if not text:
+        return
     s = int(size)
-    spr = E.panel(s, s, r=max(2, s // 10), fill=E.GREEN, border=None)
-    E.place(f, spr, x + s / 2, cy)
-    E.place(f, E.text_sprite(text, "display", int(s * 0.62), "#08090a"), x + s / 2, cy + s * 0.03)
+    t = E.text_sprite(text, "mono", int(s * 0.42), "#08090a", tracking=s * 0.05, pad=0)
+    w = int(t.shape[1] + s * 0.7)
+    spr = E.panel(w, int(s * 0.82), r=int(s * 0.41), fill=E.GREEN, border=None)
+    E.place(f, spr, x + w / 2, cy)
+    E.place(f, t, x + w / 2, cy + s * 0.02)
 
 
 def save(f, name):
@@ -77,9 +86,9 @@ def main():
     f = canvas(720, 300)
     grid(f, 18, 0.9, 0.35)
     glow(f, 360, 140, 320, 110, 0.10)
-    ox, oy, w, h = wordmark(f, "STEADY", 13, 340, 128)
+    ox, oy, w, h = wordmark(f, "STEADY", 13, 318, 128)        # left of centre: the BETA chip balances it
     badge(f, ox + w + 22, 128, 36)
-    E.place(f, E.text_sprite("VIDEO  ·  PHOTO  ·  OFFLINE", "mono", 15, "#9aa1a8", 4), 360, 214)
+    E.place(f, E.text_sprite("VIDEO  ·  PHOTO  ·  SOUND  ·  OFFLINE", "mono", 15, "#9aa1a8", 4), 360, 214)
     E.place(f, E.text_sprite("Preparing setup", "sans", 14, "#5b626a"), 360, 262)
     E.stroke_rect(f, 0.5, 0.5, 719, 299, 0, E.hexc("#2a2f35"), 1.0)
     save(f, "splash.bmp")
@@ -88,9 +97,9 @@ def main():
     f = canvas(1520, 440)
     grid(f, 28, 1.4, 0.32)
     glow(f, 760, 190, 640, 170, 0.11)
-    ox, oy, w, h = wordmark(f, "STEADY", 30, 730, 180)
+    ox, oy, w, h = wordmark(f, "STEADY", 30, 662, 180)
     badge(f, ox + w + 48, 180, 80)
-    E.place(f, E.text_sprite("VIDEO   ·   PHOTO   ·   OFFLINE", "mono", 28, "#9aa1a8", 7), 760, 345)
+    E.place(f, E.text_sprite("VIDEO   ·   PHOTO   ·   SOUND   ·   OFFLINE", "mono", 28, "#9aa1a8", 7), 760, 345)
     fade_edges(f)
     save(f, "hero.bmp")
 

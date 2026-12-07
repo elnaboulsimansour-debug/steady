@@ -40,6 +40,7 @@ def _redact(text):
     home = os.path.expanduser("~")
     out = text.replace(home, "~") if home and len(home) > 3 else text
     out = re.sub(r"([A-Za-z]:\\\\?Users\\\\?)[^\\\\/\s]+", r"\1<you>", out)
+    out = re.sub(r"([A-Za-z]:/Users/)[^/\s]+", r"\1<you>", out)          # C:/Users/name written with slashes
     out = re.sub(r"(/home/|/Users/)[^/\s]+", r"\1<you>", out)
     out = re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+", "<email>", out)
     return out

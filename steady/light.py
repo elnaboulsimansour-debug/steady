@@ -24,7 +24,10 @@ LUMA = np.float32([0.0722, 0.7152, 0.2126])        # BGR, linear light (Rec.709)
 
 try:
     from scipy import fft as _fft
-    from scipy.signal import lfilter as _lfilter
+
+    def _lfilter(*a, **k):                           # scipy.signal costs ~0.4 s to import: only when a streak is drawn
+        from scipy.signal import lfilter
+        return lfilter(*a, **k)
 
     def _rfft2(a, s):
         return _fft.rfft2(a, s=s, workers=-1)

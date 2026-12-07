@@ -78,26 +78,28 @@ def running_from_update():
 
 
 def _get(url, timeout=10):
+    from . import netsafe
+    netsafe.check_url(url)                           # https only (a release could otherwise point at file://)
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/vnd.github+json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return r.read()
 
 
-def _pick_release(repo, timeout, beta):
-    """The newest published release. GitHub's /releases/latest skips pre-releases, so the list is read and the
-    highest version taken (drafts never count; pre-releases only when beta is on)."""
+def _candidates(repo, timeout, beta):
+    """Published releases, highest version first. GitHub's /releases/latest skips pre-releases, so the list is
+    read (drafts never count; pre-releases only when beta is on)."""
     rels = json.loads(_get(f"{API}/repos/{repo}/releases?per_page=20", timeout))
     if isinstance(rels, dict):                       # an error object, or a server that only knows /latest
         rels = [rels]
-    best = None
-    for r in rels:
-        if r.get("draft") or (r.get("prerelease") and not beta):
-            continue
-        if best is None or vtuple(r.get("tag_name", "0")) > vtuple(best.get("tag_name", "0")):
-            best = r
-    if best is None:
+    out = [r for r in rels if isinstance(r, dict) and not r.get("draft") and not (r.get("prerelease") and not beta)]
+    if not out:
         raise ValueError("No published releases yet")
-    return best
+    return sorted(out, key=lambda r: vtuple(r.get("tag_name", "0")), reverse=True)
+
+
+def _pick_release(repo, timeout, beta):
+    """The highest published release (kept for callers that only want one)."""
+    return _candidates(repo, timeout, beta)[0]
 
 
 def source(store=None):
@@ -126,21 +128,31 @@ def check(repo, timeout=10, beta=True):
     if not valid_repo(repo):
         raise ValueError("Set the update source in Settings (owner/repository)")
     try:
-        rel = _pick_release(repo, timeout, beta)
+        cands = _candidates(repo, timeout, beta)
     except urllib.error.HTTPError as e:
         if e.code == 404:
             try:                                     # older servers / the test server: only /latest
-                rel = json.loads(_get(f"{API}/repos/{repo}/releases/latest", timeout))
+                cands = [json.loads(_get(f"{API}/repos/{repo}/releases/latest", timeout))]
             except urllib.error.HTTPError as e2:
                 if e2.code == 404:
                     raise ValueError(f"No releases found at github.com/{repo}") from None
                 raise
         else:
             raise
-    assets = {a["name"]: a for a in rel.get("assets", [])}
-    man = None
-    if "steady-update.json" in assets:
-        man = json.loads(_get(assets["steady-update.json"]["browser_download_url"], timeout))
+    from . import EPOCH
+    for rel in cands[:5]:                            # newest first; a release from an earlier epoch is skipped
+        assets = {a["name"]: a for a in rel.get("assets", [])}
+        man = None
+        if "steady-update.json" in assets:
+            man = json.loads(_get(assets["steady-update.json"]["browser_download_url"], timeout))
+        try:
+            ep = int((man or {}).get("epoch", 1))
+        except (TypeError, ValueError):
+            ep = 1
+        if ep >= EPOCH:
+            break
+    else:
+        return None
     ver = (man or {}).get("version") or rel.get("tag_name", "").lstrip("v")
     if not ver or not newer(ver, __version__):
         return None
@@ -183,10 +195,15 @@ def plan(info):
 
 def download(item, progress=None, cancel=None):
     """Download an asset to ~/.steady/downloads and check its SHA-256. Returns the path."""
+    from . import netsafe
+    if not netsafe.file_name_ok(item.get("name")):           # the name becomes a path: no folders, no ../
+        raise netsafe.Unsafe("Unsafe file name in the update")
+    if not item.get("sha256"):                               # never install what cannot be checked
+        raise netsafe.Unsafe("This update has no checksum to check it against, so Steady did not use it.")
     os.makedirs(DL, exist_ok=True)
     out = os.path.join(DL, item["name"])
     part = out + ".part"
-    req = urllib.request.Request(item["url"], headers={"User-Agent": UA})
+    req = urllib.request.Request(netsafe.check_url(item["url"]), headers={"User-Agent": UA})
     h = hashlib.sha256()
     with urllib.request.urlopen(req, timeout=30) as r, open(part, "wb") as f:
         total = int(r.headers.get("Content-Length") or item.get("size") or 0)
@@ -203,7 +220,7 @@ def download(item, progress=None, cancel=None):
             if progress and total:
                 progress(min(0.99, got / total))
     want = item.get("sha256")
-    if want and h.hexdigest().lower() != want.lower():
+    if h.hexdigest().lower() != want.lower():
         os.remove(part)
         raise ValueError("The download is damaged (checksum does not match). Nothing was changed.")
     os.replace(part, out)
@@ -214,14 +231,15 @@ def download(item, progress=None, cancel=None):
 
 def install_app(zip_path, version):
     """Unpack the app zip next to earlier updates and make it the one that starts next time."""
+    from . import netsafe
+    if not netsafe.version_ok(version):                     # the version becomes a folder name
+        raise netsafe.Unsafe("The update has an invalid version number")
     os.makedirs(APPS, exist_ok=True)
     dest = os.path.join(APPS, version)
     tmp = dest + ".tmp"
     shutil.rmtree(tmp, ignore_errors=True)
     with zipfile.ZipFile(zip_path) as z:
-        for n in z.namelist():                              # no absolute paths or ../ in a release zip
-            if n.startswith("/") or ".." in n.replace("\\", "/").split("/"):
-                raise ValueError("Unsafe file in the update")
+        netsafe.check_zip(z, tmp)                           # no absolute paths, drives or ../ in a release zip
         z.extractall(tmp)
     init = os.path.join(tmp, "steady", "__init__.py")
     if not os.path.isfile(init) or not os.path.isfile(os.path.join(tmp, "run.py")):
@@ -330,10 +348,11 @@ def restart():
     QApplication.quit()
 
 
-def due(store):
-    """Automatic check at most once a day."""
+def due(store, gap=15 * 60):
+    """Automatic check: every time Steady opens (not more than once in 15 minutes) and every few hours while it
+    stays open. Beta 1.0 checked once a day only, so a release put out after that day's check waited a day."""
     try:
-        return bool(store.get("update_check")) and time.time() - float(store.get("update_last") or 0) > 20 * 3600
+        return bool(store.get("update_check")) and time.time() - float(store.get("update_last") or 0) > gap
     except Exception:                                       # noqa
         return False
 

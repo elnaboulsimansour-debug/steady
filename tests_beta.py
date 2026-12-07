@@ -54,7 +54,8 @@ print(f"ok   UPDATE {CUR} -> {NEXT} STARTS THE NEW VERSION; BETA 1 TAKES THE SET
 import json as _json
 from steady import file_stem as _fs
 st_ = _fs(NEXT)
-_man = dict(version=NEXT, notes="n", requires=U.REQUIRES + U.SETUP_MARKERS,
+from steady import EPOCH as _EP
+_man = dict(version=NEXT, epoch=_EP, notes="n", requires=U.REQUIRES + U.SETUP_MARKERS,
             files={f"{st_}-Update.zip": dict(sha256="ab" * 32), f"{st_}-Setup.exe": dict(sha256="cd" * 32)},
             assets=dict(app=f"{st_}-Update.zip", setup=f"{st_}-Setup.exe"))
 _rel = [dict(tag_name="v" + NEXT, prerelease=True, html_url="x", assets=[

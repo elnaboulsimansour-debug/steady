@@ -8,6 +8,7 @@ from PySide6.QtCore import QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QAbstractButton, QSizePolicy, QVBoxLayout, QWidget
 
+from .modes import shows
 from . import theme as T
 from .icons import icon
 
@@ -90,16 +91,21 @@ class ToolRail(QWidget):
     mediaToggled = Signal(bool)
 
     # key, label, icon, pro-only
-    # the AI page holds the tools that used to have their own entries (Vibe, Words, Pacing, Branch, As text,
-    # Upscale), so the rail is one short column in both modes
-    ITEMS = [("ai", "AI", "sparkle", False),
-             ("stabilize", "Stabilize", "stab", False),
-             ("subject", "Subject", "target", False),
+    # The basics come first (under Media): Stabilize, Looks, Frame (Crop for a photo). Then AI, then the rest.
+    # The AI page holds the tools that used to have their own entries (Vibe, Words, Pacing, Branch, As text,
+    # Upscale), so the rail is one short column in both modes. (AI used to be first; it is no longer the first
+    # thing people see.)
+    # the 4th value is the workspace that first shows the entry (modes.shows): False = everyone, "pro", "max"
+    ITEMS = [("stabilize", "Stabilize", "stab", False),
              ("colour", "Looks", "colour", False),
-             ("fx", "Effects", "zap", False),
              ("frame", "Frame", "crop", False),
+             ("ai", "AI", "sparkle", False),
+             ("subject", "Subject", "target", "pro"),
+             ("fx", "Effects", "zap", "pro"),
              ("text", "Text", "text", False),
-             ("clip", "Clip", "film", False)]
+             ("clip", "Clip", "film", False),
+             ("business", "Business", "briefcase-business", "max")]
+    GAP_AFTER = "frame"                      # a little space between the basics and the rest
 
     def __init__(self):
         super().__init__()
@@ -120,7 +126,7 @@ class ToolRail(QWidget):
             b.clicked.connect(lambda _c=False, k=key: self._pick(k))
             self.buttons[key] = b
             v.addWidget(b)
-            if key == "ai":
+            if key == self.GAP_AFTER:
                 v.addSpacing(8)
         v.addStretch()
         self._pill = None
@@ -175,14 +181,14 @@ class ToolRail(QWidget):
         if getattr(self, "_pill_to", None) is not None and not self._pt.isActive():
             QTimer.singleShot(0, lambda: self._glide_to(self._pill_to) if self._pill_to.isChecked() else None)
 
-    PHOTO_KEYS = ("ai", "colour", "fx", "frame", "text")
+    PHOTO_KEYS = ("colour", "frame", "ai", "fx", "text", "business")
     PHOTO_LABEL = {"colour": "Looks", "frame": "Crop"}
 
     def set_mode(self, mode):
         """SIMPLE hides the advanced entries."""
         self._mode = mode
         for _k, b in self.buttons.items():
-            b.setVisible(not (b.pro and mode != "pro"))
+            b.setVisible(shows(b.pro, mode))
         if getattr(self, "_photo", False):
             self.set_photo(True)
         QTimer.singleShot(0, self._resnap)
@@ -192,10 +198,10 @@ class ToolRail(QWidget):
         self._photo = bool(on)
         for k, b in self.buttons.items():
             if on:
-                b.setVisible(k in self.PHOTO_KEYS)
+                b.setVisible(k in self.PHOTO_KEYS and (k != "business" or shows(b.pro, getattr(self, "_mode", "simple"))))
                 b.label = self.PHOTO_LABEL.get(k, dict(self.ITEMS and [(i[0], i[1]) for i in self.ITEMS])[k])
             else:
-                b.setVisible(not (b.pro and getattr(self, "_mode", "simple") != "pro"))
+                b.setVisible(shows(b.pro, getattr(self, "_mode", "simple")))
                 b.label = dict([(i[0], i[1]) for i in self.ITEMS])[k]
             b.update()
         QTimer.singleShot(0, self._resnap)

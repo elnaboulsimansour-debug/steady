@@ -243,6 +243,7 @@ class TextPanel(QWidget):
     changed = Signal()
     pinRequest = Signal()
     applyAll = Signal()                 # give every title in the project this title's look
+    captionStyle = Signal(str, str)     # animated captions: (style, colour) for every caption
 
     def __init__(self, info):
         super().__init__()
@@ -386,7 +387,21 @@ class TextPanel(QWidget):
         self.start = TickSlider(0, 600, 0, ticks=30, major=5, height=30)
         self.dur = TickSlider(5, 150, 25, ticks=29, major=5, height=30)
         self.stv, self.dv = _val(), _val()
+        from .captions_fx import LABELS as _KL
+        self.kstyle = QComboBox()
+        self.kstyle.addItems([i18n.t(x) for x in _KL])
+        self.kcol = QPushButton(i18n.t("Word colour"))
+        self.kcol.clicked.connect(self._kcolour)
+        krow = QWidget()
+        kl = QHBoxLayout(krow)
+        kl.setContentsMargins(0, 0, 0, 0)
+        kl.addWidget(self.kstyle, 1)
+        kl.addWidget(self.kcol)
+        self.kcap = _cap("Caption words", "How the word being spoken shows. Applies to every caption in the video.")
+        self.kbox = krow
+        self.kstyle.currentIndexChanged.connect(self._kstyle)
         tab_mot = self._page([
+            self.kcap, self.kbox,
             _cap("Animation", info.get("anim")), self.anim,
             _cap("Starts at", None, self.stv), self.start, _cap("Lasts", None, self.dv), self.dur,
         ])
@@ -504,6 +519,11 @@ class TextPanel(QWidget):
         self.it = None
         if self.edit.toPlainText() != it.text:
             self.edit.setPlainText(it.text)
+        from .captions_fx import STYLES as _KS
+        cap = bool(getattr(it, "words", None))                      # only captions with word timings
+        for w_ in (self.kcap, self.kbox):
+            w_.setVisible(cap)
+        self.kstyle.setCurrentIndex(_KS.index(it.kstyle) if getattr(it, "kstyle", "") in _KS else 0)
         self.fam.set_family(it.family, it.text)
         w = int(sv(it, "weight") or (700 if it.bold else 400))
         self.weight.setIndex(min(range(len(WEIGHTS)), key=lambda i: abs(WEIGHTS[i] - w)), emit=False)
@@ -585,7 +605,11 @@ class TextPanel(QWidget):
         if self.it is None or self._loading:
             return
         i = self.it
-        i.text = self.edit.toPlainText()
+        new_text = self.edit.toPlainText()
+        if new_text != i.text and getattr(i, "words", None):       # a corrected caption: find its words again
+            from .captions_fx import attach_words
+            i.words = attach_words(new_text, [(w[0], i.start + w[1], i.start + w[2]) for w in i.words], i.start)
+        i.text = new_text
         i.family = self.fam.family
         self.fam.sample = i.text.split("\n")[0]
         i.weight = WEIGHTS[self.weight.index()]
@@ -620,6 +644,20 @@ class TextPanel(QWidget):
         i.anim = self.ANIMS[self.anim.currentIndex()]
         i.start, i.dur = self.start.value() / 10, self.dur.value() / 10
         self.changed.emit()
+
+    def _kstyle(self, *_):
+        from .captions_fx import STYLES
+        if self.it is None or self._loading:
+            return
+        self.captionStyle.emit(STYLES[self.kstyle.currentIndex()], getattr(self.it, "kcolor", ""))
+
+    def _kcolour(self):
+        from .captions_fx import ACCENT, STYLES
+        if self.it is None:
+            return
+        c = QColorDialog.getColor(QColor(getattr(self.it, "kcolor", "") or ACCENT), self, i18n.t("Word colour"))
+        if c.isValid():
+            self.captionStyle.emit(STYLES[self.kstyle.currentIndex()], c.name())
 
     def _pos(self, *_):
         from .inspector import PosGrid

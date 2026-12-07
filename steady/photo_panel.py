@@ -165,6 +165,16 @@ def _slider_row(grid, i, label, lo, hi, dv, tip, on_change, key):
     return sl, val
 
 
+HEAL_SIZE_DEFAULT = 5       # about 2 % of the short side: a blemish or a power line on a phone photo
+
+
+def heal_radius(v):
+    """Brush size slider value (1-20) -> brush radius as a fraction of the photo's short side. The steps grow as
+    the brush grows, so small sizes are fine-grained: 1 -> 0.15 % (a dust spot), 5 -> 2 %, 10 -> 6 %, 20 -> 18 %.
+    (It used to be 1 % per step, so the default 4 was already 8 % across and the small end was too coarse.)"""
+    return 0.0015 * max(1, min(20, int(v))) ** 1.6
+
+
 TABS = ["LOOKS", "LIGHT", "COLOUR", "DETAIL", "FX", "LOCAL", "RETOUCH", "GEOM", "HISTORY"]          # internal names
 TAB_LABELS = ["LOOKS", "LIGHT", "COLOUR", "DETAIL", "EFFECTS", "MASKS", "RETOUCH", "GEOMETRY", "HISTORY"]
 BAND_SWATCH = ["#e5484d", "#f08a24", "#f2d230", "#46b85a", "#3ac6c6", "#3b7cf0", "#8a5cf0", "#e05cc8"]
@@ -202,6 +212,7 @@ class PhotoPanel(QWidget):
     pointRemove = Signal()
     pointSelected = Signal(int)
     healUndo = Signal()
+    healSize = Signal(int)           # the heal brush got bigger or smaller (no re-render: it is not an edit)
     healClear = Signal()
     snapshot = Signal()
     restore = Signal(int)
@@ -554,7 +565,7 @@ class PhotoPanel(QWidget):
         hrow.addWidget(b_hc)
         v.addLayout(hrow)
         g = _grid()
-        self._add(g, 0, "Brush size", 1, 20, 4, "Radius of the heal brush, % of the short side.", "h_size")
+        self._add(g, 0, "Brush size", 1, 20, HEAL_SIZE_DEFAULT, "How big the heal brush is. The [ and ] keys change it too.", "h_size")
         v.addLayout(g)
         self.b_eye = QPushButton("RED EYE")
         self.b_eye.setCheckable(True)
@@ -675,6 +686,9 @@ class PhotoPanel(QWidget):
 
     def _on_change(self, key, v):
         self.vals[key].setText(str(int(v)))
+        if key == "h_size":                 # a brush setting, not part of the photo: nothing to render
+            self.healSize.emit(int(v))
+            return
         self._emit()
 
     def _band_changed(self, _i):

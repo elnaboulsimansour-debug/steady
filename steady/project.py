@@ -49,6 +49,9 @@ class TextItem:
     look3d: str = "block"       # text3d.LOOKS
     angle3d: int = 45           # direction the depth goes, degrees (45 = down-right)
     pin: dict = field(default_factory=dict)   # pinned to a moving object: t, dx, dy, rot, sc, follow (see pin.py)
+    words: list = field(default_factory=list) # captions: [text, start, end, char_from, char_to] (captions_fx.py)
+    kstyle: str = ""                          # captions: how the spoken word shows (captions_fx.STYLES)
+    kcolor: str = ""                          # captions: the colour of the spoken word ("" = Steady green)
     # full typography (titles.STYLE_DEFAULTS documents each); None = the default
     weight: int = 0             # 100..900, 0 = from `bold`
     italic: bool = False
@@ -98,6 +101,7 @@ class Cluster:
     anim: str = "none"                                                              # none | slow_zoom | punch_in | drift
     speed: float = 1.0                                                              # playback speed (speed.py)
     ramp: str = "none"                                                              # speed curve, speed.RAMPS
+    move: dict = field(default_factory=lambda: dict(z0=100, x0=0, y0=0, z1=125, x1=0, y1=0))  # anim "move": start -> end
 
     @property
     def end(self):
@@ -114,6 +118,8 @@ class Project:
     texts: list = field(default_factory=list)
     name: str = "Untitled"
     branch: str = "main"
+    music: dict = field(default_factory=dict)      # music under the whole video (music.py): path, vol, duck, fade, start
+    sounds: list = field(default_factory=list)     # sound effects: [dict(path, t, vol)]
     _n: int = 0
 
     def new_id(self):

@@ -67,9 +67,10 @@ def clip_to_dict(c, fps):
                        subject_lock=("center" if s["lock"] else "follow"), subject_strength=int(s["ls"]), use_gyro=bool(s["gyro"]), ai_edge_fill=bool(s["ai_fill"])),
         clone_vibe=dict(reference=s["look_path"], strength=int(s["look_s"]), light_geometry=int(s["look_g"]), skin_protection=int(s["look_k"])),
         framing=dict(enabled=bool(s["fr_on"]), aspects=[a for a, on in zip(ASPECTS, s["fr_asp"]) if on], glide=int(s["fr_s"]), tighten=int(s["fr_z"])),
-        colour=_grade_dict(s.get("grade")),
+        colour=dict(_grade_dict(s.get("grade")), **({"strength": int(s.get("lk_s") or 100)} if s.get("lk") else {})),
         mask=_mask_dict(s.get("mask")),
         animation=c.anim,
+        **({"move": {k: int(v) for k, v in getattr(c, "move", {}).items()}} if c.anim == "move" else {}),
         transition_in=dict(type=c.transition.get("type", "cut"), duration_s=_r(c.transition.get("dur", 0.5), 2)),
         audio=dict(gain_db=_r(c.audio.gain_db, 1), fade_in_s=_r(c.audio.fade_in, 2), fade_out_s=_r(c.audio.fade_out, 2),
                    mute=bool(c.audio.mute), normalize=bool(c.audio.normalize), one_click=list(getattr(c.audio, "chain", []) or []),
@@ -184,6 +185,23 @@ def _read_design(d):
     return out
 
 
+def _read_caption(td):
+    """Word timings and style of an animated caption, typed and bounded (bad entries are dropped)."""
+    from .captions_fx import STYLES
+    ws = td.get("caption_words")
+    if not isinstance(ws, list):
+        return {}
+    out = []
+    for w in ws[:400]:
+        if (isinstance(w, list) and len(w) == 5 and isinstance(w[0], str)
+                and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in w[1:])):
+            out.append([w[0][:60], float(w[1]), float(w[2]), int(w[3]), int(w[4])])
+    st = td.get("caption_style", "")
+    col = td.get("caption_colour", "")
+    return dict(words=out, kstyle=st if st in STYLES else "",
+                kcolor=col if isinstance(col, str) and len(col) == 7 and col.startswith("#") else "")
+
+
 def project_to_dict(p, meta, pacing_notes=None, audio_notes=None, branches=None):
     fps = meta.get("fps", 30)
     clips = [clip_to_dict(c, fps) for c in p.clusters]
@@ -191,7 +209,9 @@ def project_to_dict(p, meta, pacing_notes=None, audio_notes=None, branches=None)
                   color=t.color, bold=bool(t.bold), typeface=t.family, motion=t.anim, shadow=bool(t.shadow),
                   style=getattr(t, "style", "plain"), depth=int(getattr(t, "depth", 0) or 0), look3d=getattr(t, "look3d", "block"),
                   angle3d=int(getattr(t, "angle3d", 45)), design=_design(t),
-                  **({"pinned": getattr(t, "pin")} if getattr(t, "pin", None) else {}))
+                  **({"pinned": getattr(t, "pin")} if getattr(t, "pin", None) else {}),
+                  **({"caption_words": [list(w) for w in t.words], "caption_style": t.kstyle,
+                      "caption_colour": getattr(t, "kcolor", "")} if getattr(t, "words", None) else {}))
              for i, t in enumerate(p.texts)]
     out = dict(
         steady_manifest=VERSION,
@@ -201,6 +221,11 @@ def project_to_dict(p, meta, pacing_notes=None, audio_notes=None, branches=None)
         tracks=[dict(id="V1", type="video", description="Primary narrative track. Clips play back-to-back in this order.", clips=clips),
                 dict(id="T1", type="text", description="Text overlays, positioned in timeline seconds.", items=texts)],
         pacing_notes=list(pacing_notes or []), audio_notes=list(audio_notes or []))
+    if getattr(p, "music", None) and p.music.get("path"):
+        out["music"] = dict(file=p.music["path"], volume=int(p.music.get("vol", 70)), lower_under_speech=bool(p.music.get("duck", True)),
+                            fade_out=bool(p.music.get("fade", True)), start_s=_r(p.music.get("start", 0.0)))
+    if getattr(p, "sounds", None):
+        out["sound_effects"] = [dict(file=s["path"], at_s=_r(s["t"]), volume=int(s.get("vol", 100))) for s in p.sounds]
     if branches:
         out["branches"] = branches
     return out
@@ -363,14 +388,21 @@ def parse(text, probe=None, existing=None, require_files=True):
         from .grade import MASK_FX, PRESET_NAMES, SHAPES, Grade, Mask
         col = cd.get("colour") or {}
         if col:
-            look = _choice(str(col.get("look", "none")), PRESET_NAMES, f"{pth}.colour.look", errs, "none")
-            g = Grade.from_preset(look)
+            from . import looks as _LK                    # one-click looks (Golden hour, Noir ...) are valid too
+            look = _choice(str(col.get("look", "none")), list(PRESET_NAMES) + list(_LK.LOOKS), f"{pth}.colour.look", errs, "none")
+            if look in _LK.LOOKS:
+                g = Grade()
+                g.preset = look
+                st_ = _num(col.get("strength", 100), 0, 100, f"{pth}.colour.strength", errs, warns, 100)
+                s["lk"], s["lk_s"], s["fx_look"] = look, st_, _LK.fx_for(look, st_, video=True)
+            else:
+                g = Grade.from_preset(look)
             for k in GRADE_KEYS:
                 if k in col:
                     lo = 0 if k in ("sharpen", "fade", "vignette") else -100
                     setattr(g, k, _num(col[k], lo, 100, f"{pth}.colour.{k}", errs, warns, 0))
             for k in col:
-                if k not in GRADE_KEYS and k != "look":
+                if k not in GRADE_KEYS and k not in ("look", "strength"):
                     warns.append(f"{pth}.colour.{k}: unknown key ignored")
             s["grade"] = g.dict()
         mkd = cd.get("mask") or {}
@@ -389,6 +421,11 @@ def parse(text, probe=None, existing=None, require_files=True):
             s["mask"] = m.dict()
         cl.settings = s
         cl.anim = _choice(cd.get("animation", "none"), ANIMS, f"{pth}.animation", errs, "none")
+        mv = cd.get("move")
+        if isinstance(mv, dict):
+            for k, lo, hi in (("z0", 100, 300), ("z1", 100, 300), ("x0", -50, 50), ("x1", -50, 50), ("y0", -50, 50), ("y1", -50, 50)):
+                if isinstance(mv.get(k), (int, float)) and not isinstance(mv.get(k), bool):
+                    cl.move[k] = int(max(lo, min(hi, mv[k])))
         ti = cd.get("transition_in") or {}
         cl.transition = dict(type=_choice(ti.get("type", "cut"), TRANSITIONS, f"{pth}.transition_in.type", errs, "cut"),
                              dur=_num(ti.get("duration_s", 0.5), 0.1, 2.0, f"{pth}.transition_in.duration_s", errs, warns, 0.5))
@@ -403,7 +440,7 @@ def parse(text, probe=None, existing=None, require_files=True):
         cl.audio.replace = rb if rb and os.path.isfile(rb) else ""
         for k in cd:
             if k not in ("id", "description", "source", "in_s", "out_s", "start_s", "end_s", "duration_s", "timecode", "take", "alternates", "stabilize",
-                         "clone_vibe", "framing", "colour", "mask", "photo", "animation", "transition_in", "audio", "speed", "speed_ramp"):
+                         "clone_vibe", "framing", "colour", "mask", "photo", "animation", "move", "transition_in", "audio", "speed", "speed_ramp"):
                 warns.append(f"{pth}.{k}: unknown key ignored")
         P.clusters.append(cl)
         t_cursor = cl.end
@@ -425,9 +462,19 @@ def parse(text, probe=None, existing=None, require_files=True):
                 style=_choice(td.get("style", "plain"), TEXT_STYLES, f"{pth}.style", errs, "plain"),
                 depth=int(_num(td.get("depth", 0), 0, 100, f"{pth}.depth", errs, warns, 0) or 0),
                 look3d=str(td.get("look3d", "block")), angle3d=int(td.get("angle3d", 45) or 45),
-                pin=td.get("pinned") if isinstance(td.get("pinned"), dict) else {}, **_read_design(td.get("design"))))
+                pin=td.get("pinned") if isinstance(td.get("pinned"), dict) else {}, **_read_design(td.get("design")),
+                **_read_caption(td)))
     for k in doc:
-        if k not in ("steady_manifest", "project", "tracks", "pacing_notes", "audio_notes", "branches"):
+        if k not in ("steady_manifest", "project", "tracks", "pacing_notes", "audio_notes", "branches", "music", "sound_effects"):
             warns.append(f"{k}: unknown top-level key ignored")
+    mu = doc.get("music")
+    if isinstance(mu, dict) and isinstance(mu.get("file"), str):
+        P.music = dict(path=mu["file"], vol=int(_num(mu.get("volume", 70), 0, 200, "music.volume", errs, warns, 70)),
+                       duck=bool(mu.get("lower_under_speech", True)), fade=bool(mu.get("fade_out", True)),
+                       start=_num(mu.get("start_s", 0), 0, 1e5, "music.start_s", errs, warns, 0.0))
+    for i, s in enumerate(doc.get("sound_effects") or [] if isinstance(doc.get("sound_effects"), list) else []):
+        if isinstance(s, dict) and isinstance(s.get("file"), str):
+            P.sounds.append(dict(path=s["file"], t=_num(s.get("at_s", 0), 0, 1e6, f"sound_effects[{i}].at_s", errs, warns, 0.0),
+                                 vol=int(_num(s.get("volume", 100), 0, 200, f"sound_effects[{i}].volume", errs, warns, 100))))
     P._n = max([int(c.id[1:]) for c in P.clusters if c.id[1:].isdigit()] + [len(P.clusters)])
     return (None if errs else P), errs, warns, meta

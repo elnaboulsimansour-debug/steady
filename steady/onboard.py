@@ -104,7 +104,7 @@ class ModeCard(QPushButton):
         self.pix = QPixmap(image) if os.path.isfile(image) else None
         self.setCheckable(True)
         self.setCursor(Qt.PointingHandCursor)
-        self.setMinimumSize(300, 250)
+        self.setMinimumSize(250, 230)
         from PySide6.QtWidgets import QSizePolicy
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.setAccessibleName(title)
@@ -172,17 +172,22 @@ class SetupWizard(QDialog):
 
     LANGUAGE -> WELCOME -> LOOK -> THIS COMPUTER -> SOUND & UPDATES -> READY. Choosing a language rebuilds the
     wizard in that language at once; the theme previews live."""
-    STEPS = ["Language", "Welcome", "Workspace", "This computer", "Sound & updates", "Ready"]
+    STEPS = ["Language", "Workspace", "Ready"]
+    ROUTE = [0, 2, 5]      # the pages people see: language, workspace, ready. The others keep their defaults
+                           # (Settings has every one of them), so Steady is open for editing in three clicks.
 
     def __init__(self, store, parent=None):
         super().__init__(parent)
         from .widgets import pop_in as _pop
         _pop(self)
+        if parent is not None:                 # "Run setup again" from Settings: every page
+            self.ROUTE = [0, 1, 2, 3, 4, 5]
+            self.STEPS = ["Language", "Welcome", "Workspace", "This computer", "Sound & updates", "Ready"]
         self.s = store
         from . import i18n
         self._lang0 = i18n.LANG
         self.lang_changed = False
-        self.want_tour = True
+        self.want_tour = False                 # straight to editing; the tour is one click away in More
         self.setWindowTitle("Welcome to Steady")
         self.setObjectName("root")
         self.setModal(True)
@@ -282,7 +287,7 @@ class SetupWizard(QDialog):
 
         # 3 - workspace: Simple or Pro, shown as the real thing
         p = _Pane(i18n.t("Pick your workspace."),
-                  i18n.t("Both have every result Steady can make. Switch any time with Simple / Pro in the top bar."))
+                  i18n.t("Switch any time with Simple / Pro / Max in the top bar."))
         shots = os.path.join(T.ASSETS, "onboard")
         cards = QWidget()
         ch = QHBoxLayout(cards)
@@ -292,13 +297,16 @@ class SetupWizard(QDialog):
                                     "Best if you are new to editing.", os.path.join(shots, "simple.jpg"))
         self.card_pro = ModeCard("pro", "Pro", "Every tool in front of you: track headers, media bin, transcript "
                                  "cutting, pacing, branches, masks.", os.path.join(shots, "pro.jpg"))
-        for c in (self.card_simple, self.card_pro):
+        self.card_max = ModeCard("max", "Max", "Pro plus tools for client work: brand kit, every platform at once, "
+                                 "review copies, templates and hours. Free for a limited time.", os.path.join(shots, "max.jpg"))
+        for c in (self.card_simple, self.card_pro, self.card_max):
             c.clicked.connect(lambda _=False, k=c.key: self._mode_pick(k))
             ch.addWidget(c, 1)
         p.v.addWidget(cards, 1)
-        self.mode = Segmented(["Simple", "Pro"], 1 if store.get("mode") == "pro" else 0)   # kept: _finish reads it
+        from . import modes as _M
+        self.mode = Segmented(["Simple", "Pro", "Max"], _M.index(store.get("mode")))   # kept: _finish reads it
         self.mode.hide()
-        self._mode_pick("pro" if store.get("mode") == "pro" else "simple")
+        self._mode_pick(_M.norm(store.get("mode")))
         rowl = QHBoxLayout()
         rowl.setSpacing(16)
         self.theme = Segmented(["Dark theme", "Light theme"], 1 if store.get("theme") == "light" else 0)
@@ -487,13 +495,16 @@ class SetupWizard(QDialog):
     def _mode_pick(self, key):
         self.card_simple.setChecked(key == "simple")
         self.card_pro.setChecked(key == "pro")
-        self.mode.setIndex(1 if key == "pro" else 0)
+        self.card_max.setChecked(key == "max")
+        self.mode.setIndex(("simple", "pro", "max").index(key))
 
     def _mode_note(self, i):
         from . import i18n
         self.mode_note.setText(i18n.t("Shows: stabilize, subject, framing, titles, looks, effects, audio, export.")
                                if i == 0 else
-                               i18n.t("Shows everything: clone vibe, gyro, transcript cutting, pacing, branching, manifest, masks, per-clip animation."))
+                               i18n.t("Shows everything: clone vibe, gyro, transcript cutting, pacing, branching, manifest, masks, per-clip animation.")
+                               if i == 1 else
+                               i18n.t("Everything in Pro, plus brand kit, platform exports, client review copies, templates and hours."))
 
     def _pick(self):
         d = QFileDialog.getExistingDirectory(self, "Save exports to")
@@ -502,19 +513,21 @@ class SetupWizard(QDialog):
             self.out.setText(d)
 
     def _sync(self):
-        i, n = self.stack.currentIndex(), self.stack.count()
-        self.steps.set(i)
-        self.b_back.setVisible(i > 0)
-        self.b_next.setText("START EDITING" if i == n - 1 else "NEXT")
+        i = self.stack.currentIndex()
+        pos = self.ROUTE.index(i) if i in self.ROUTE else 0
+        self.steps.set(pos)
+        self.b_back.setVisible(pos > 0)
+        self.b_next.setText("START EDITING" if pos == len(self.ROUTE) - 1 else "NEXT")
         if i == 3 and "&#9679;" not in self.checks.text():
             from PySide6.QtCore import QTimer
             QTimer.singleShot(60, self._installed)
 
     def go(self, d):
-        i = self.stack.currentIndex() + d
-        if i >= self.stack.count():
+        cur = self.stack.currentIndex()
+        pos = (self.ROUTE.index(cur) if cur in self.ROUTE else 0) + d
+        if pos >= len(self.ROUTE):
             return self._finish()
-        self.stack.setCurrentIndex(max(0, i))
+        self.stack.setCurrentIndex(self.ROUTE[max(0, pos)])
         self._sync()
 
     def _finish(self):
@@ -524,7 +537,7 @@ class SetupWizard(QDialog):
         s.set("lang", i18n.LANG)
         self.lang_changed = i18n.LANG != self._lang0
         s.set("ui_scale", [0.75, 0.85, 1.0, 1.15][self.uiscale.index()])
-        s.set("mode", "pro" if self.mode.index() == 1 else "simple")
+        s.set("mode", ("simple", "pro", "max")[self.mode.index()])
         s.set("perf", PERF_MODES[self.perf.index()][1])
         s.set("preview_sound", self.t_sound.isChecked())
         s.set("live_scope", self.t_scope.isChecked())

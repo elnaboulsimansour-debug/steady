@@ -159,6 +159,10 @@ def build(w):
     add("Theme: Light", "Appearance", lambda: theme("light"))
     add("Mode: Simple", "Appearance", lambda: (w.store.set("mode", "simple"), w.set_mode("simple")))
     add("Mode: Pro", "Appearance", lambda: (w.store.set("mode", "pro"), w.set_mode("pro")))
+    add("Templates", "Start", lambda: w.open_templates())
+    add("Music and sound effects", "Edit", lambda: w.open_music())
+    add("Mode: Max", "Appearance", lambda: (w.store.set("mode", "max"), w.set_mode("max")))
+    add("Business: brand, templates, review, hours", "Max", lambda: (w.store.set("mode", "max"), w.set_mode("max"), w.open_business()))
     return C
 
 

@@ -12,7 +12,9 @@ from .widgets import InfoButton, Segmented, Toggle, hairline
 DEFAULTS = dict(asr_model="auto", asr_lang="app", lang="", tour_step=0, theme="dark", mode="simple", first_run=True, guide_done=False, ui_scale=0.85, spring=True, intro=True, proxy=True, preview_w=960, quality="High", encoder="auto", out_dir="", precise=True,
                 ai_device="auto", ai_engine="photo", perf="auto", recent="", photo_export="",
                 live_scope=True, preview_sound=True, help_icons7=False, media_bin=False, export_preset="", update_repo="", update_beta=True, seen_version="", update_check=True, update_skip="",
-                update_last=0, text_presets="")
+                update_last=0, text_presets="",
+                brand="", client_name="", hour_rate="", currency="", platforms="", export_brand=False, export_loud=True,
+                export_review=False, caption_style="highlight", adv_tools=False)   # Max: brand is JSON text, platforms comma-separated
 PERF_MODES = [("AUTO", "auto"), ("QUALITY", "quality"), ("BALANCED", "balanced"), ("ECO", "eco")]
 ENCODERS = [("AUTO", "auto"), ("CPU", "libx264"), ("NVIDIA", "h264_nvenc"), ("INTEL", "h264_qsv"), ("AMD", "h264_amf")]
 PREVIEWS = [540, 720, 960, 1280]
@@ -179,8 +181,14 @@ class SettingsDialog(QDialog):
         self.theme.changed.connect(lambda i: self.live_theme(i))
         row("Appearance", self.theme, "Dark is graphite with Steady green; Light is white paper with a deeper green. "
                                       "Steady restarts to switch and reopens your project.")
-        self.mode = Segmented(["SIMPLE", "PRO"], 1 if store.get("mode") == "pro" else 0)
-        row("Interface", self.mode, "Simple shows the everyday controls only - best when you are starting out. Pro adds every advanced panel.")
+        from . import modes as _M
+        self.mode = Segmented(["SIMPLE", "PRO", "MAX"], _M.index(store.get("mode")))
+        self.adv = Toggle(bool(store.get("adv_tools")))
+        row("Advanced tools", self.adv, "Shows Try another version (branches) and Edit with any AI chat (the project as "
+                                        "text) on the AI page. Off by default; nothing is lost when off.")
+        row("Interface", self.mode, "Simple shows the everyday controls only - best when you are starting out. Pro adds every "
+                                    "editing tool. Max adds brand kit, platform exports, client review copies, templates and "
+                                    "hours - free for a limited time.")
         self.perf_note = QLabel(f"Active profile: {pr['name'].capitalize()}" + ("  (chosen automatically)" if pr.get("auto") else ""))
         self.perf_note.setObjectName("faint")
         self.pages["Performance"].addWidget(self.perf_note)
@@ -228,8 +236,9 @@ class SettingsDialog(QDialog):
         from . import i18n as _i
         self.upd_auto = Toggle(store.get("update_check"))
         w = QWidget(); l = QHBoxLayout(w); l.setContentsMargins(0, 0, 0, 0); l.addWidget(self.upd_auto); l.addStretch()
-        row("Check for updates", w, "Once a day Steady asks GitHub if there is a newer version (one small request; nothing about you is sent) "
-                                    "and asks before installing anything. Small updates install in seconds and apply when Steady restarts.")
+        row("Update automatically", w, "Each time Steady opens (and every few hours) it asks GitHub for a newer version - one small "
+                                       "request, nothing about you is sent - and installs it by itself. It restarts on its own only when "
+                                       "nothing is open; otherwise the new version is there next time. Off: you choose when.")
         self.upd_beta = Toggle(store.get("update_beta"))
         w = QWidget(); l = QHBoxLayout(w); l.setContentsMargins(0, 0, 0, 0); l.addWidget(self.upd_beta); l.addStretch()
         row("Include beta versions", w, "Get test versions before everyone else. They may still have rough edges.")
@@ -369,7 +378,7 @@ class SettingsDialog(QDialog):
         s.set("preview_w", PREVIEWS[self.pw.index()]); s.set("quality", QUALITIES[self.q.index()])
         new_theme = "light" if self.theme.index() == 1 else "dark"
         self.theme_changed = new_theme != (s.get("theme") if s.get("theme") in ("dark", "light") else "dark")
-        s.set("theme", new_theme); s.set("mode", "pro" if self.mode.index() == 1 else "simple")
+        s.set("theme", new_theme); s.set("mode", ("simple", "pro", "max")[self.mode.index()]); s.set("adv_tools", self.adv.isChecked())
         from . import i18n
         new_lang = list(i18n.LANGS)[self.lang.index()]
         self.lang_changed = new_lang != (s.get("lang") or "en")

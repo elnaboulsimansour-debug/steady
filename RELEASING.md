@@ -79,16 +79,21 @@ One version everywhere: `tools/sync_version.py` copies the version from `steady/
 
 ## What testers see
 
-- Within a day (or straight away with **More > Check for updates**) a strip appears under the top bar:
-  **Steady Beta 1.0 (2) is here** with **What's new**, **Later** and **Update**.
-- **Update** downloads the files, checks the checksums, and asks to restart. The open project comes back after the
-  restart.
+- From Beta 1.0 (3): each time Steady opens (and every 4 hours) it checks; a new version downloads, is checked and
+  installs by itself. On Home with nothing running it restarts into it after a 5-second countdown (Cancel stops
+  it); otherwise the strip says it is installed and the next start opens it. A release that needs the full Setup
+  downloads by itself and asks before installing. Settings > Updates > Update automatically turns this off.
+- Beta 1.0 and 1.0 (2) still use the old way: a check once a day (or **More > Check for updates**), then
+  **Update** and **Restart now**.
 - If a downloaded update fails to start twice, Steady goes back to the installed version by itself.
   **Settings > Updates and help > Use the installed version** does the same by hand.
 
 ## Problems reported from the app
 
-**More > Report a problem** (and the error card's **Report** button) opens a new issue in the same repository,
-already filled in with the Steady version, the Windows version and the error. User names are removed from file
-paths, and nothing is sent until the tester presses **Submit** on GitHub. Turn on **Issues** in the repository
-settings so this works.
+**More > Report a problem** (and the error card's **Report** button) opens a dialog where the person writes what
+happened in their own words, optionally how to reach them, and chooses whether to add a screenshot of Steady and
+the technical details (the error and the end of `~/.steady/steady.log` / `crash.log`, user names taken out of paths).
+**Send report** posts it to the Discord channel behind the webhook in `report_hook.txt` (see step 4 above): an embed
+with the text, version, Windows version, language, theme, mode and the contact, plus `details.txt` and
+`steady.jpg`. One report a minute. Offline or without a webhook, the report is copied and saved to
+`~/.steady/report-<date>.txt`.

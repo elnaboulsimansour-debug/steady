@@ -518,10 +518,6 @@ def build_steps(w):
              "as filmed against steadied.", prepare=open_video, target=lambda: w.pv),
         dict(ch="Stabilize", title="Lock onto a subject", text="Draw around a person or an object and Steady keeps it still "
              "- or keeps it centred - for the whole clip.", prepare=open_video, target=lambda: w.rail.buttons.get("subject")),
-        dict(ch="AI", title="AI tools, all on one page", text="Every AI tool in one place: cut the ums and pauses, "
-             "remove the background, clone the look of a photo, every format at once, find the boring parts and more. "
-             "The ones marked Only in Steady you will not find in other editors. All of it runs on this computer.",
-             prepare=rail("ai"), target=lambda: w.rail.buttons.get("ai")),
         # ------------------------------------------------------------ colour
         dict(ch="Colour", title="Looks", text="39 finished looks - film stocks, cinema grades and one-click recipes like Shining "
              "lights, Anamorphic and HDR pop - each shown live on your own frame. Pick one, then set how strong it is.",
@@ -538,6 +534,10 @@ def build_steps(w):
         dict(ch="Colour", title="Grade just one area", text="A mask limits the change - colour, blur, darken, brighten - to an "
              "ellipse, a rectangle or a shape you draw. Drag it in the preview.", prepare=rail("colour"),
              target=lambda: [w.m_on, w.m_shape, w.m_fx]),
+        dict(ch="AI", title="AI tools, all on one page", text="Every AI tool in one place: cut the ums and pauses, "
+             "remove the background, clone the look of a photo, every format at once, find the boring parts and more. "
+             "The ones marked Only in Steady you will not find in other editors. All of it runs on this computer.",
+             prepare=rail("ai"), target=lambda: w.rail.buttons.get("ai")),
         # ------------------------------------------------------------ titles + clips
         dict(ch="Titles and clips", title="Titles", text="Type a title, pick from 90 fonts and one of 27 animations, give it real 3D depth, "
              "then drag it into place - or pin it to something that moves and it follows.", prepare=lambda: (open_video(), w.rail_picked("text")),

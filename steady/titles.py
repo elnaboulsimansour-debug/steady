@@ -401,6 +401,10 @@ def draw_text_item(p: QPainter, it, rect: QRectF, t: float):
     """Draw TextItem `it` into `rect` (the video frame area) at project time t."""
     if not (it.start - 1e-3 <= t < it.start + it.dur) or not it.text:
         return
+    if getattr(it, "words", None) and getattr(it, "kstyle", ""):     # animated captions: word by word
+        from .captions_fx import draw as _caption
+        _caption(p, it, rect, t, Layout(it, rect))
+        return
     local, left = t - it.start, it.start + it.dur - t
     dur_in = min(0.55, it.dur * 0.35)
     a_in, a_out = _ease(local / dur_in), _ease(left / 0.45)

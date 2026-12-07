@@ -137,15 +137,16 @@ def _wp(img, M, size, flags=cv2.INTER_LINEAR, border=cv2.BORDER_CONSTANT):
 
 CLIP_ANIMS = ["none", "slow_zoom", "zoom_out", "punch_in", "drift", "pan_left", "pan_right",
               "pan_up", "pan_down", "ken_burns", "sway", "breathe",
-              "crash_zoom", "zoom_bounce", "rotate_in", "tilt_drift", "dolly_out", "beat_pulse", "whip_in", "float"]
+              "crash_zoom", "zoom_bounce", "rotate_in", "tilt_drift", "dolly_out", "beat_pulse", "whip_in", "float", "move"]
 CLIP_ANIM_LABELS = ["None", "Slow zoom in", "Slow zoom out", "Punch in", "Drift", "Pan left", "Pan right",
                     "Pan up", "Pan down", "Ken Burns", "Sway", "Breathe",
-                    "Crash zoom", "Zoom bounce", "Rotate in", "Tilt drift", "Dolly out", "Beat pulse", "Whip in", "Float"]
+                    "Crash zoom", "Zoom bounce", "Rotate in", "Tilt drift", "Dolly out", "Beat pulse", "Whip in", "Float",
+                    "Custom move (start to end)"]
 
 
 def _kenburns(img, anim, i):
     """Camera moves applied to the finished frame. `anim` = (kind, first_frame, n_frames)."""
-    kind, a0, n = anim
+    kind, a0, n = anim[:3]
     t = min(1.0, max(0.0, (i - a0) / max(1, n - 1)))
     e = t * t * (3 - 2 * t)                       # smoothstep
     h, w = img.shape[:2]
@@ -174,6 +175,15 @@ def _kenburns(img, anim, i):
         dx = math.sin(t * math.pi * 1.3) * 0.015 * w
         dy = math.sin(t * math.pi * 2.1 + 1) * 0.012 * h
         rot = math.sin(t * math.pi * 1.7) * 0.6
+    elif kind == "move":                           # simple keyframes: where the picture starts and where it ends
+        m = (anim[3] if len(anim) > 3 and isinstance(anim[3], dict) else {}) or {}
+        z0, z1 = max(100, m.get("z0", 100)) / 100, max(100, m.get("z1", 125)) / 100
+        z = z0 + (z1 - z0) * e
+        fx = (m.get("x0", 0) + (m.get("x1", 0) - m.get("x0", 0)) * e) / 100       # -50..50: where the centre looks
+        fy = (m.get("y0", 0) + (m.get("y1", 0) - m.get("y0", 0)) * e) / 100
+        lim = (z - 1) / (2 * z)                                                    # never past the picture's edge
+        fx, fy = max(-lim, min(lim, fx)), max(-lim, min(lim, fy))
+        dx, dy = -fx * w * z, -fy * h * z
     elif kind == "slow_zoom":
         z = 1 + 0.12 * e
     elif kind == "zoom_out":

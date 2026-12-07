@@ -79,6 +79,8 @@ def download(progress=None, cancel=None):
                         progress(got / total)
             if os.path.getsize(dst + ".part") < MIN_BYTES:
                 raise IOError("downloaded file is too small")
+            from . import netsafe
+            netsafe.check_pinned(dst + ".part", "lama_fp32.onnx")
             os.replace(dst + ".part", dst)
             return dst
         except InterruptedError:

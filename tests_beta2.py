@@ -134,6 +134,7 @@ if photo:
     assert w.pv.crop is None and not w.photo_edit().geom.crop, "Esc did not cancel the crop"
     print("ok   CROP: leaving the tool untouched leaves no frame and no crop; Esc cancels a drag")
     # the AI page for photos
+    w.set_mode("pro")                    # Pro shows every AI card (Simple shows the everyday ones: tests_beta3)
     w.rail_picked("ai")
     pump(app, 0.5)
     assert {"cutout", "portrait", "remove", "select", "autolight"} <= set(w.ai_p.cards), list(w.ai_p.cards)
@@ -152,6 +153,8 @@ if video:
     fake[:, 20:70, 50:110] = 255                     # a "subject" box in the middle
     np.save(VB.matte_path(st.path), fake)
     VB._open.clear()
+    w.set_mode("pro")                    # Pro shows every AI card (Simple shows the everyday ones: tests_beta3)
+    w.store.set("adv_tools", True)       # branch + astext live behind Settings > Advanced tools (Beta 1.0)
     w.rail_picked("ai")
     pump(app, 0.5)
     assert {"ghost", "pacing", "vibe", "formats", "branch", "astext", "bg_video", "captions", "voice"} <= set(w.ai_p.cards)
@@ -198,6 +201,51 @@ msg = (f"ok   LIGHT THEME: text {contrast(T.TEXT, T.BG):.1f}:1, muted {contrast(
        f"on green {contrast(T.ON, T.GREEN):.1f}:1; old 'ember' settings open in Dark")
 assert T.apply("ember") == "dark"                   # the retired theme lands on Dark
 print(msg)
+
+# ---- updates install by themselves; the restart waits when work is open
+from steady import updater as U
+store = w.store
+store.set("update_check", True)
+store.set("update_last", time.time() - 20 * 60)
+assert U.due(store), "a start 20 minutes after the last check should check again"
+store.set("update_last", time.time() - 60)
+assert not U.due(store), "two checks within a minute"
+calls = {"restart": 0, "install": 0}
+real = (U.download, U.install_app, U.restart, U.plan)
+U.download = lambda item, prog=None, cancel=None: (prog and prog(1.0), "/tmp/fake.zip")[1]
+U.install_app = lambda path, ver: calls.__setitem__("install", calls["install"] + 1)
+U.restart = lambda: calls.__setitem__("restart", calls["restart"] + 1)
+U.plan = lambda info: "app"
+try:
+    info = dict(version="1.0.0-beta.9", notes="x", page="", requires=[], app=dict(name="a.zip", url="u", size=1, sha256="0"),
+                setup=None, mac=None)
+    bar = w.update_bar
+    w.go_home(); pump(app, 0.3)
+    bar.manual, bar.report = False, None
+    bar._on_found(info, "")
+    t0 = time.time()
+    while calls["restart"] == 0 and time.time() - t0 < 12:
+        pump(app, 0.2)
+    assert calls["install"] == 1, "the update was not installed by itself"
+    assert calls["restart"] == 1, "nothing was open, but Steady did not restart into the update"
+    # with a video open, it installs but does not restart by itself
+    calls.update(restart=0, install=0)
+    from steady.update_ui import UpdateBar
+    bar2 = UpdateBar(w)
+    if video:
+        w.open_paths([video], "home"); wait_idle(app, w); pump(app, 0.5)
+    else:
+        w.stack.setCurrentIndex(1)
+    bar2._on_found(info, "")
+    t0 = time.time()
+    while calls["install"] == 0 and time.time() - t0 < 8:
+        pump(app, 0.2)
+    pump(app, 6.5)
+    assert calls["install"] == 1 and calls["restart"] == 0, calls
+    assert "next time" in bar2.text.text(), bar2.text.text()
+    print("ok   UPDATES: checked at every start, installed by themselves, restart on its own only when nothing is open")
+finally:
+    U.download, U.install_app, U.restart, U.plan = real
 
 w.shutdown()
 print("BETA 2 PASS")

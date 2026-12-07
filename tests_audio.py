@@ -90,6 +90,35 @@ def main():
     A.save(out, st.buf)
     assert abs(len(A.load(out)) - n0) < 10
     ok.append("STUDIO: open, cut, reverb on a selection, undo twice, beats, save - all exact")
+    # every key must be safe: Beta 1.0 (2) crashed on any key but Space / Delete (wrong Qt name for Undo)
+    from PySide6.QtCore import Qt as _Qt
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication
+    def key(k, mod=_Qt.NoModifier):
+        QApplication.sendEvent(st, QKeyEvent(QKeyEvent.KeyPress, k, mod))
+    for k in (_Qt.Key_A, _Qt.Key_Escape, _Qt.Key_Left, _Qt.Key_Right, _Qt.Key_Return, _Qt.Key_F1, _Qt.Key_Home):
+        key(k)
+    st.wave.sel = (A.SR * 1, A.SR * 2)
+    n1 = len(st.buf)
+    st.cut()
+    key(_Qt.Key_Z, _Qt.ControlModifier)
+    assert len(st.buf) == n1, "Ctrl+Z did not undo"
+    key(_Qt.Key_Y, _Qt.ControlModifier)
+    assert len(st.buf) == n1 - A.SR, "Ctrl+Y did not redo"
+    pump(app, 0.2)
+    ok.append("KEYS: letters, arrows, Esc, Enter, F1 are safe; Ctrl+Z undoes and Ctrl+Y redoes")
+    # playback must not redraw every dot: the waveform is drawn once, then only the playhead moves
+    wv = st.wave
+    wv.repaint()
+    first = wv._wkey
+    t0 = time.time()
+    for i in range(20):
+        wv.play = int(len(st.buf) * i / 20)
+        wv.repaint()
+    per = (time.time() - t0) / 20 * 1000
+    assert wv._wkey == first, "the waveform was rebuilt during playback"
+    assert per < 60, f"a playback frame took {per:.0f} ms (it was ~110 ms before the cache)"
+    ok.append(f"PLAYBACK: the waveform is cached; a playback frame takes {per:.0f} ms")
     w.shutdown()
     for line in ok:
         print("ok  ", line)

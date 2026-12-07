@@ -10,7 +10,7 @@ VIDEO_CARDS = [
     ("Only in Steady", [
         ("ghost", "scissors", "Cut the ums and pauses", "Finds filler words and silences in the speech and cuts them out", True),
         ("pacing", "pulse", "Find the boring parts", "Marks the timeline where viewers are likely to lose interest", True),
-        ("vibe", "palette", "Clone a vibe", "Copies the colour and light of any photo onto your clip, skin kept natural", True),
+        ("vibe", "palette", "Copy a photo's look", "Copies the colour and light of any photo onto your clip, skin kept natural", True),
         ("formats", "ratio", "Every format at once", "9:16, 1:1 and 16:9 versions that keep following the action", True),
         ("branch", "branch", "Try another version", "Branch the edit, change anything, compare, keep the best", True),
         ("astext", "doc", "Edit with any AI chat", "Your whole edit as text: paste it into a chatbot, paste the answer back", True),
@@ -38,6 +38,24 @@ PHOTO_CARDS = [
 ]
 
 
+# Simple mode shows fewer cards: the everyday ones. Pro shows them all. (Nothing is removed - switch to Pro.)
+SIMPLE_CARDS = {"ghost", "vibe", "formats", "bg_video", "captions", "voice",
+                "cutout", "portrait", "remove", "autolight"}
+
+
+ADVANCED_CARDS = {"branch", "astext"}       # tools for power users: shown only with Settings > Advanced tools
+
+
+def cards_for(photo, simple, advanced=False):
+    groups = PHOTO_CARDS if photo else VIDEO_CARDS
+    if not advanced:
+        groups = [(h, [c for c in items if c[0] not in ADVANCED_CARDS]) for h, items in groups]
+    if not simple:
+        return groups
+    out = [(h, [c for c in items if c[0] in SIMPLE_CARDS]) for h, items in groups]
+    return [(h, items) for h, items in out if items]
+
+
 class AIMixin:
     def _ai_init(self):
         from .ai_hub import AIPanel
@@ -51,7 +69,10 @@ class AIMixin:
         if self.cl is None:
             return
         photo = self.is_photo()
-        self.ai_p.set_cards("photo" if photo else "video", PHOTO_CARDS if photo else VIDEO_CARDS)
+        simple = getattr(self, "mode", "simple") not in ("pro", "max")
+        adv = bool(self.store.get("adv_tools"))
+        self.ai_p.set_cards(("photo" if photo else "video") + ("-simple" if simple else "") + ("-adv" if adv else ""),
+                            cards_for(photo, simple, adv))
         self.set_context("ai", self.cur)
         if hasattr(self, "rail"):
             self.rail.select("ai")

@@ -1,0 +1,23 @@
+# Maintainer log
+
+One line per report or decision. No contact details or personal data from reports.
+
+## Reports
+- 2026-12-04 · 1.0.0-beta.2 · owner: heal brush does nothing, lags, circle huge · fixed in beta.3 (ring followed the arming size, not the slider; every stroke re-healed all strokes, ~5 s each on 12 MP)
+- 2026-12-04 · 1.0.0-beta.2 · crash: Audio studio, any key after opening a sound (`e.StandardKey`) · fixed in beta.3; Ctrl+Z there also undid the video project, fixed too
+- 2026-12-04 · 1.0.0-beta.2 · from the same log: captions/transcript fail with `metadata_errors` (PyAV vs faster-whisper) · fixed in beta.3 (Whisper gets samples from Steady's ffmpeg)
+
+## Owner decisions
+- 2026-12-04 · beta.3 is app-only (no Setup); Beta 1.0 (1) users are not a priority
+- 2026-12-06 · AI after the basics on the rail and Home; Simple shows fewer AI cards; AI stays in both modes
+- 2026-12-06 · Download page on GitHub Pages; download counts from GitHub's per-file numbers only, never tracking in the app
+- 2026-12-06 · macOS dropped
+- 2026-12-06 · built-in AI assistant: later version, bring-your-own-key, off by default, show before sending; plan first
+- 2026-12-06 · audio studio overhaul: plan first
+- 2026-12-06 · security audit before every release
+- 2026-12-06 · Steady for phones: an offline web app (not a store app), covering photo, video and sound; lives in site/app, source in tools/phone
+- 2026-12-07 · Owner: delete the phone app completely; not wanted for now
+- 2026-12-07 · Owner: Simple and Pro must differ more; new Max workspace for businesses and paid work (free for a limited time, maybe a one-time purchase later); delete the phone app; withdraw Beta 1.0 (1-3) and release as Beta 1.0 again
+- 2026-12-07 · Max built: brand kit, platform exports with loudness, client review copies + shot list, templates, Max batch, hours; EPOCH = 2 so old beta.3 update copies and old releases are ignored
+- 2026-12-07 · Owner: build all of the UX list into Beta 1.0 and write a Codex prompt to publish. Done: animated captions, 16 templates, own music + SFX, beat cuts, custom move, history, 3-step first run, plain names, advanced tools toggle, Mac scripts removed, signing hook, Max licence keys (off), site section + screenshots
+- 2026-12-07 · Found and fixed: projects with a one-click look failed to reopen (manifest only knew grade presets) and lost the look's effects

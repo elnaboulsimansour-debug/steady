@@ -1,0 +1,50 @@
+[
+ {
+  "key": "whoosh",
+  "name": "Whoosh"
+ },
+ {
+  "key": "riser",
+  "name": "Riser"
+ },
+ {
+  "key": "impact",
+  "name": "Impact"
+ },
+ {
+  "key": "pop",
+  "name": "Pop"
+ },
+ {
+  "key": "click",
+  "name": "Click"
+ },
+ {
+  "key": "ding",
+  "name": "Ding"
+ },
+ {
+  "key": "shutter",
+  "name": "Camera shutter"
+ },
+ {
+  "key": "notify",
+  "name": "Notification"
+ },
+ {
+  "key": "swipe",
+  "name": "Swipe"
+ },
+ {
+  "key": "glitch",
+  "name": "Glitch"
+ },
+ {
+  "key": "typing",
+  "name": "Typing"
+ },
+ {
+  "key": "swoosh_down",
+  "name": "Drop"
+ }
+]

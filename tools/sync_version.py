@@ -41,13 +41,7 @@ def main():
     s = re.sub(r'!define VNUM\s+"[^"]*"\n', "", s)
     s = s.replace(f'!define VLABEL     "{version_label(v)}"', f'!define VLABEL     "{version_label(v)}"\n!define VNUM       "{a}.{b}.{c}.{d}"', 1)
     open(nsi, "w", encoding="utf-8").write(s)
-    mac = os.path.join(ROOT, "installer", "build_mac.sh")
-    if os.path.isfile(mac):
-        s = open(mac, encoding="utf-8").read()
-        s = re.sub(r"(<key>CFBundleVersion</key><string>)[^<]*(</string>)", rf"\g<1>{a}.{b}.{c}\g<2>", s)
-        s = re.sub(r"(<key>CFBundleShortVersionString</key><string>)[^<]*(</string>)", rf"\g<1>{a}.{b}\g<2>", s)
-        open(mac, "w", encoding="utf-8").write(s)
-    print(f"version {v}  ({version_label(v)}, Windows {a}.{b}.{c}.{d}) -> launcher.rc, Steady.nsi, build_mac.sh")
+    print(f"version {v}  ({version_label(v)}, Windows {a}.{b}.{c}.{d}) -> launcher.rc, Steady.nsi")
 
 
 if __name__ == "__main__":

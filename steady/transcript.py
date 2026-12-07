@@ -93,7 +93,7 @@ def silence_spans(path, db=-35, min_dur=0.6):
 
 def whisper_available():
     try:
-        import faster_whisper  # noqa
+        import faster_whisper  # noqa: F401
         return True
     except Exception:
         return False
@@ -188,6 +188,27 @@ def download_model(model, progress=None, cancel=None, base="https://huggingface.
     return d
 
 
+class NoSpeechTrack(ValueError):
+    """The file has no sound to listen to."""
+
+
+def speech_audio(path):
+    """The file's sound as 16 kHz mono float32 samples, decoded by Steady's own ffmpeg (what Whisper expects)."""
+    import numpy as np
+    d = tempfile.mkdtemp(prefix="steady_asr_")
+    raw = os.path.join(d, "a.f32")
+    try:
+        r = subprocess.run([ffmpeg_path(), "-y", "-loglevel", "error", "-i", path, "-vn", "-ac", "1", "-ar", "16000",
+                            "-f", "f32le", "-acodec", "pcm_f32le", raw], capture_output=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if r.returncode != 0 or not os.path.isfile(raw) or os.path.getsize(raw) < 1600:   # under 0.025 s
+            raise NoSpeechTrack("This file has no sound to turn into words.")
+        return np.fromfile(raw, dtype=np.float32)
+    finally:
+        import shutil
+        shutil.rmtree(d, ignore_errors=True)        # the old code left one WAV per run in the temp folder
+
+
 class WhisperTranscriber:
     """Local Whisper via faster-whisper. model: a name (tiny.en / base.en / small) or a folder with the model.
     language: the spoken language ('auto' = detect; ignored by the English-only models)."""
@@ -200,12 +221,11 @@ class WhisperTranscriber:
         self.m = WhisperModel(src, device="auto", compute_type="int8", download_root=root)
 
     def __call__(self, path, progress=None, cancel=None):
-        ff = ffmpeg_path()
-        wav = os.path.join(tempfile.mkdtemp(prefix="steady_asr_"), "a.wav")
-        subprocess.run([ff, "-y", "-loglevel", "error", "-i", path, "-vn", "-ac", "1", "-ar", "16000", wav], check=True,
-                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        audio = speech_audio(path)
         english = self.model.endswith(".en")
-        segs, info = self.m.transcribe(wav, word_timestamps=True, initial_prompt=PROMPT if english else None,
+        # Whisper gets the samples, not a file name: given a file it opens it with PyAV, and the PyAV in some
+        # installs rejects the arguments faster-whisper passes ("unexpected keyword argument 'metadata_errors'")
+        segs, info = self.m.transcribe(audio, word_timestamps=True, initial_prompt=PROMPT if english else None,
                                        language=None if english else self.lang,
                                        condition_on_previous_text=False, vad_filter=False)
         self.language = getattr(info, "language", "en")

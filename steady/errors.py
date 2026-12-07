@@ -117,3 +117,50 @@ def install_hook(app):
         install_hook._fh = _fh
     except Exception:                                    # noqa
         pass
+
+
+# ------------------------------------------------------------------------------------------ plain-language errors
+# A background job (captions, upscale, background removal, export...) that fails used to show Python's own words in
+# a box ("open() got an unexpected keyword argument ..."). These say what happened and what to do; the technical
+# text still goes to steady.log, and a report carries it.
+NET = "Steady could not reach the internet to download this. Check the connection and try again."
+DISK = "The disk is full. Free some space and try again."
+MEMORY = "This computer ran out of memory. Close other programs, or try a shorter clip or a smaller photo."
+DENIED = "Steady is not allowed to write there. Choose another folder and try again."
+MISSING = "A file Steady needs is missing. It may have been moved, renamed or deleted."
+MEDIA = "Steady could not read or write this media file. It may be damaged, or in a format Steady can't open."
+INCOMPLETE = "The download was not complete. Try again."
+NO_SOUND = "This clip has no sound to turn into words."
+AI_RUN = "The AI tool could not run on this computer. Please send a report so it can be fixed."
+UNKNOWN = "Something went wrong. Your project is safe. Please send a report so it can be fixed."
+
+
+def plain(exc):
+    """(sentence, kind) for an exception: kind is 'retry' (worth trying again), 'report' (a bug) or 'info'."""
+    import errno
+    import subprocess
+    import urllib.error
+    t = f"{type(exc).__name__}: {exc}"
+    low = t.lower()
+    if type(exc).__name__ == "NoSpeechTrack":
+        return NO_SOUND, "info"
+    if isinstance(exc, (urllib.error.URLError, ConnectionError, TimeoutError)) or "getaddrinfo" in low \
+            or "timed out" in low or "name or service not known" in low:
+        return NET, "retry"
+    if isinstance(exc, MemoryError) or "insufficient memory" in low or "bad_alloc" in low or "out of memory" in low:
+        return MEMORY, "info"
+    if isinstance(exc, OSError) and getattr(exc, "errno", None) == errno.ENOSPC or "no space left" in low:
+        return DISK, "info"
+    if isinstance(exc, PermissionError):
+        return DENIED, "info"
+    if isinstance(exc, FileNotFoundError):
+        return MISSING, "info"
+    if "incomplete" in low or "sha-256" in low or "checksum" in low:
+        return INCOMPLETE, "retry"
+    if isinstance(exc, subprocess.CalledProcessError) or "ffmpeg" in low or "invalid data found" in low:
+        return MEDIA, "info"
+    if "onnxruntime" in low or "directml" in low or "d3d12" in low:
+        return AI_RUN, "report"
+    if isinstance(exc, ValueError) and str(exc).endswith(".") and str(exc)[:1].isupper() and len(str(exc)) < 160:
+        return str(exc), "info"                     # Steady's own messages are already sentences
+    return UNKNOWN, "report"

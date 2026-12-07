@@ -6,8 +6,8 @@ import os
 
 from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import (QAbstractButton, QDialog, QFileDialog, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QPushButton, QSizePolicy, QVBoxLayout)
+from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QDialog, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
+                               QLineEdit, QPushButton, QSizePolicy, QVBoxLayout)
 
 from . import i18n
 from . import theme as T
@@ -23,6 +23,7 @@ PRESETS = [
     ("master", "Master · best quality", "Largest file, for archiving or more editing", "gem", None, "Max"),
     ("all", "Every format at once", "16:9, 9:16 and 1:1 in one go", "layers", ("9:16", "1:1", "16:9"), "High"),
 ]
+SIMPLE_KEYS = ("youtube", "vertical", "square", "small")     # Simple: where it is going, nothing technical
 # rough H.264 bit rates at 1080p for each quality, megabits per second (the encoder is constant-quality, so this is
 # an estimate: busy, grainy footage comes out bigger, calm footage smaller)
 MBPS = {"Draft": 4.0, "Good": 8.0, "High": 14.0, "Max": 26.0}
@@ -84,14 +85,16 @@ class ExportSheet(QDialog):
     """exportRequested(path, formats tuple, quality)"""
     exportRequested = Signal(str, tuple, str)
 
-    def __init__(self, parent, seconds, w, h, default_path, last_key="youtube"):
+    def __init__(self, parent, seconds, w, h, default_path, last_key="youtube", mode="pro", store=None):
         super().__init__(parent)
         from .widgets import pop_in as _pop
         _pop(self)
         self.setWindowTitle(i18n.t("Export"))
         self.setObjectName("root")
         self.setModal(True)
-        self.resize(760, 560)
+        from . import modes as M
+        self.mode, self.store, self.extras = M.norm(mode), store, None
+        self.resize(780, 760 if M.is_max(self.mode) else 560)
         self.seconds, self.w, self.h = seconds, w, h
         v = QVBoxLayout(self)
         v.setContentsMargins(28, 24, 28, 22)
@@ -104,7 +107,8 @@ class ExportSheet(QDialog):
         grid = QGridLayout()
         grid.setSpacing(12)
         self.cards = {}
-        for n, (key, name, desc, ic, fmts, q) in enumerate(PRESETS):
+        presets = [x for x in PRESETS if not M.is_simple(self.mode) or x[0] in SIMPLE_KEYS]
+        for n, (key, name, desc, ic, fmts, q) in enumerate(presets):
             k = len(fmts) if fmts else 1
             ow, oh = (w, h) if not fmts else (1080, 1920) if fmts == ("9:16",) else (1080, 1080) if fmts == ("1:1",) else (w, h)
             mb = estimate_mb(seconds, q, ow, oh, k)
@@ -114,6 +118,8 @@ class ExportSheet(QDialog):
             grid.addWidget(c, n // 2, n % 2)
             self.cards[key] = c
         v.addLayout(grid)
+        if M.is_max(self.mode):
+            self._max_section(v)
         v.addStretch(1)
         cap = QLabel(i18n.t("Save as"))
         cap.setObjectName("cap")
@@ -141,6 +147,67 @@ class ExportSheet(QDialog):
         v.addLayout(nav)
         self.pick(last_key if last_key in self.cards else "youtube")
 
+    def _max_section(self, v):
+        """Max: one file per platform (shape + loudness), the brand kit, a client review copy."""
+        from . import business as B
+        from .modes import MAX_NOTE
+        st = self.store
+        head = QHBoxLayout()
+        cap = QLabel(i18n.t("Max: deliver"))
+        cap.setObjectName("cap")
+        head.addWidget(cap)
+        pill = QLabel(i18n.t(MAX_NOTE))
+        pill.setStyleSheet(f"QLabel {{ color:{T.GREEN}; border:1px solid {T.GREEN}; border-radius:9px; padding:1px 8px; font-size:10px; }}")
+        head.addWidget(pill)
+        head.addStretch(1)
+        v.addLayout(head)
+        note = QLabel(i18n.t("Pick platforms to get one file for each, in its shape and loudness. They replace the choice above."))
+        note.setObjectName("faint")
+        note.setWordWrap(True)
+        v.addWidget(note)
+        g = QGridLayout()
+        g.setHorizontalSpacing(14)
+        g.setVerticalSpacing(4)
+        saved = set(str(st.get("platforms") or "").split(",")) if st is not None else set()
+        self.plat = {}
+        for n, (key, name, asp, lufs) in enumerate(B.PLATFORMS):
+            c = QCheckBox(f"{i18n.t(name)}  ·  {asp}")
+            c.setChecked(key in saved)
+            c.setToolTip(f"{asp}, {lufs} LUFS")
+            g.addWidget(c, n // 4, n % 4)
+            self.plat[key] = c
+        v.addLayout(g)
+        brand = B.brand_of(st)
+        self.c_brand = QCheckBox(i18n.t("Add my brand (logo, intro, outro)"))
+        ready = B.brand_ready(brand)
+        self.c_brand.setChecked(ready and bool(st.get("export_brand") if st is not None else False))
+        self.c_brand.setEnabled(ready)
+        if not ready:
+            self.c_brand.setToolTip(i18n.t("Set up your brand kit first: Business, Brand kit."))
+        self.c_loud = QCheckBox(i18n.t("Right loudness for each platform"))
+        self.c_loud.setChecked(bool(st.get("export_loud")) if st is not None else True)
+        self.c_review = QCheckBox(i18n.t("Client review copy and shot list"))
+        self.c_review.setChecked(bool(st.get("export_review")) if st is not None else False)
+        row = QHBoxLayout()
+        for c in (self.c_brand, self.c_loud, self.c_review):
+            row.addWidget(c)
+        row.addStretch(1)
+        v.addLayout(row)
+
+    def _collect_extras(self):
+        if not hasattr(self, "plat"):
+            return None
+        plats = [k for k, c in self.plat.items() if c.isChecked()]
+        ex = dict(platforms=plats, brand=self.c_brand.isChecked(), loud=self.c_loud.isChecked(), review=self.c_review.isChecked())
+        if self.store is not None:
+            self.store.set("platforms", ",".join(plats))
+            self.store.set("export_brand", ex["brand"])
+            self.store.set("export_loud", ex["loud"])
+            self.store.set("export_review", ex["review"])
+        if not (plats or ex["brand"] or ex["loud"] or ex["review"]):
+            return None
+        return ex
+
     def pick(self, key):
         self.key = key
         for k, c in self.cards.items():
@@ -162,5 +229,15 @@ class ExportSheet(QDialog):
             self.note.setText(i18n.t("That folder does not exist. Pick another with Change..."))
             return
         p = [x for x in PRESETS if x[0] == self.key][0]
-        self.exportRequested.emit(out, tuple(p[4] or ()), p[5])
+        self.extras = self._collect_extras()
+        fmts = tuple(p[4] or ())
+        if self.extras and self.extras["platforms"]:          # the platforms decide the shapes
+            from .business import PLATFORM
+            need = []
+            for k in self.extras["platforms"]:
+                a = PLATFORM[k][1]
+                if a not in need:
+                    need.append(a)
+            fmts = tuple(need)
+        self.exportRequested.emit(out, fmts, p[5])
         self.accept()

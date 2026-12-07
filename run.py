@@ -33,6 +33,12 @@ def _updated_app(count=True):
             return tuple(n) + (kind, int(m.group(2)) if m.group(2) else 0)
         if mine and vt(cur["version"]) <= vt(mine.group(1)):
             return None                                   # a newer Setup was installed since: use it
+
+        def epoch(folder):
+            m = re.search(r"^EPOCH\s*=\s*(\d+)", open(os.path.join(folder, "steady", "__init__.py"), encoding="utf-8").read(), re.M)
+            return int(m.group(1)) if m else 1
+        if epoch(d) < epoch(here):
+            return None                                   # an update from before the numbering restarted (Beta 1.0 (3))
         if count:
             cur["fails"] = int(cur.get("fails", 0)) + 1   # reset to 0 by the app once its window is up
             json.dump(cur, open(cur_p, "w"))

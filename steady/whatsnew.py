@@ -7,14 +7,18 @@ from . import theme as T
 from .icons import icon
 
 NOTES = [
+    ("briefcase-business", "Simple, Pro and the new Max", "Pick a workspace in the top bar. Max adds a brand kit, every "
+                                                         "platform at once, client review copies, templates and hours - "
+                                                         "free for a limited time."),
+    ("layout-grid", "Templates, music and animated captions", "16 ready-made looks, Steady's own music free to use anywhere, "
+                                                            "and captions where the spoken word lights up - in Arabic too."),
     ("sparkles", "AI tools, all on one page", "Cut the ums, find the boring parts, clone a vibe, every format at once. "
                                              "The ones marked Only in Steady you won't find elsewhere."),
     ("user-round-x", "Remove the background of a video", "Blur it, make it one colour or put a picture behind - on this computer."),
     ("sun", "A light theme", "Settings > Appearance. Dark stays the default."),
     ("message-square-warning", "Report a problem in your own words", "It goes straight to the person who makes Steady - no account needed."),
-    ("clapperboard", "New opening and drop screens", "Videos, photos and sound each open in their own way."),
     ("shield-check", "Your work is kept safe", "A copy of your project is saved every 45 seconds while you edit."),
-    ("refresh-cw", "Updates from inside the app", "New versions install in seconds when you say so."),
+    ("refresh-cw", "Updates by themselves", "New versions install on their own. Steady restarts only when nothing is open."),
 ]
 
 

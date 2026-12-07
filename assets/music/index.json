@@ -1,0 +1,50 @@
+[
+ {
+  "key": "sunrise",
+  "name": "Sunrise",
+  "mood": "Warm and hopeful",
+  "bpm": 92
+ },
+ {
+  "key": "drive",
+  "name": "Night drive",
+  "mood": "Synthwave, steady pulse",
+  "bpm": 108
+ },
+ {
+  "key": "lofi",
+  "name": "Lo-fi study",
+  "mood": "Dusty, relaxed",
+  "bpm": 78
+ },
+ {
+  "key": "upbeat",
+  "name": "Good day",
+  "mood": "Bright pop",
+  "bpm": 120
+ },
+ {
+  "key": "epic",
+  "name": "Big reveal",
+  "mood": "Cinematic build",
+  "bpm": 70
+ },
+ {
+  "key": "business",
+  "name": "Clean start",
+  "mood": "Light, for products and companies",
+  "bpm": 100
+ },
+ {
+  "key": "trap",
+  "name": "Street",
+  "mood": "Trap, heavy 808",
+  "bpm": 140
+ },
+ {
+  "key": "calm",
+  "name": "Still water",
+  "mood": "Calm ambient",
+  "bpm": 60
+ }
+]

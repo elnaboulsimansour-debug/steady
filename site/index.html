@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Steady</title>
+<meta name="description" content="Edit video, photos and sound on your own computer. Nothing is uploaded. Free, for Windows.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23121316'/%3E%3Ccircle cx='8' cy='8' r='3.2' fill='%233fcb82'/%3E%3C/svg%3E">
+<style>
+@font-face { font-family: "Space Mono"; src: url("SpaceMono-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Space Mono"; src: url("SpaceMono-Bold.ttf") format("truetype"); font-weight: 700; font-display: swap; }
+:root {
+  --bg: #121316; --panel: #191a1e; --line: #27282e; --text: #ededef; --muted: #a3a4ab; --faint: #6e6f76;
+  --green: #3fcb82; --on: #04150c;
+  --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --mono: "Space Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: light) {
+  :root { --bg: #f2f3f5; --panel: #ffffff; --line: #e0e2e7; --text: #121316; --muted: #5b5e66; --faint: #999ca4;
+          --green: #0d8350; --on: #ffffff; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); }
+body { min-height: 100vh; display: flex; flex-direction: column; }
+main { width: min(1080px, 100% - 40px); margin: 0 auto; padding: 72px 0 40px; flex: 1; }
+.top { display: flex; align-items: center; gap: 14px; }
+.logo { height: 44px; width: auto; fill: var(--text); }
+.logo .off { fill: var(--text); opacity: .07; }
+.chip { font: 700 12px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--green);
+        border: 1px solid var(--green); border-radius: 999px; padding: 6px 10px 5px; }
+h1 { font-weight: 600; font-size: clamp(26px, 4.2vw, 44px); line-height: 1.15; letter-spacing: -.015em;
+     margin: 40px 0 0; max-width: 18em; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; margin-top: 34px; }
+.dl { display: inline-flex; align-items: center; gap: 12px; background: var(--green); color: var(--on);
+      text-decoration: none; font-weight: 650; font-size: 17px; padding: 15px 24px; border-radius: 12px;
+      transition: transform .15s ease, filter .15s ease; }
+.dl:hover { filter: brightness(1.06); transform: translateY(-1px); }
+.dl:active { transform: translateY(0); }
+.dl:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.dl svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.meta { font: 400 13px/1.5 var(--mono); color: var(--muted); }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 34px; max-width: 860px; }
+.note { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+.note b { display: block; font: 700 12px/1.4 var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+.note p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--text); }
+.why { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-top: 56px; }
+.why div { border-top: 2px solid var(--green); padding-top: 12px; }
+.why h2 { font-size: 16px; font-weight: 650; margin: 0 0 6px; }
+.why p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; margin-top: 14px; }
+.shots figure { margin: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--panel); }
+.shots img { display: block; width: 100%; height: auto; }
+.shots figcaption { font: 400 12.5px/1.4 var(--mono); color: var(--muted); padding: 9px 12px; }
+.shot { margin-top: 56px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--panel); }
+.shot img { display: block; width: 100%; height: auto; }
+footer { width: min(1080px, 100% - 40px); margin: 0 auto; padding: 22px 0 34px; border-top: 1px solid var(--line);
+         display: flex; flex-wrap: wrap; gap: 8px 22px; font: 400 12.5px/1.5 var(--mono); color: var(--faint); }
+footer a { color: var(--muted); }
+@media (max-width: 560px) { main { padding-top: 44px; } .logo { height: 34px; } .dl { width: 100%; justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .dl { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><svg class="logo" viewBox="0 0 350.0 70.0" role="img" aria-label="Steady" xmlns="http://www.w3.org/2000/svg"><circle class="off" cx="5.0" cy="5.0" r="3.80"/><circle cx="15.0" cy="5.0" r="3.80"/><circle cx="25.0" cy="5.0" r="3.80"/><circle cx="35.0" cy="5.0" r="3.80"/><circle cx="45.0" cy="5.0" r="3.80"/><circle cx="5.0" cy="15.0" r="3.80"/><circle class="off" cx="15.0" cy="15.0" r="3.80"/><circle class="off" cx="25.0" cy="15.0" r="3.80"/><circle class="off" cx="35.0" cy="15.0" r="3.80"/><circle class="off" cx="45.0" cy="15.0" r="3.80"/><circle cx="5.0" cy="25.0" r="3.80"/><circle class="off" cx="15.0" cy="25.0" r="3.80"/><circle class="off" cx="25.0" cy="25.0" r="3.80"/><circle class="off" cx="35.0" cy="25.0" r="3.80"/><circle class="off" cx="45.0" cy="25.0" r="3.80"/><circle class="off" cx="5.0" cy="35.0" r="3.80"/><circle cx="15.0" cy="35.0" r="3.80"/><circle cx="25.0" cy="35.0" r="3.80"/><circle cx="35.0" cy="35.0" r="3.80"/><circle class="off" cx="45.0" cy="35.0" r="3.80"/><circle class="off" cx="5.0" cy="45.0" r="3.80"/><circle class="off" cx="15.0" cy="45.0" r="3.80"/><circle class="off" cx="25.0" cy="45.0" r="3.80"/><circle class="off" cx="35.0" cy="45.0" r="3.80"/><circle cx="45.0" cy="45.0" r="3.80"/><circle class="off" cx="5.0" cy="55.0" r="3.80"/><circle class="off" cx="15.0" cy="55.0" r="3.80"/><circle class="off" cx="25.0" cy="55.0" r="3.80"/><circle class="off" cx="35.0" cy="55.0" r="3.80"/><circle cx="45.0" cy="55.0" r="3.80"/><circle cx="5.0" cy="65.0" r="3.80"/><circle cx="15.0" cy="65.0" r="3.80"/><circle cx="25.0" cy="65.0" r="3.80"/><circle cx="35.0" cy="65.0" r="3.80"/><circle class="off" cx="45.0" cy="65.0" r="3.80"/><circle cx="65.0" cy="5.0" r="3.80"/><circle cx="75.0" cy="5.0" r="3.80"/><circle cx="85.0" cy="5.0" r="3.80"/><circle cx="95.0" cy="5.0" r="3.80"/><circle cx="105.0" cy="5.0" r="3.80"/><circle class="off" cx="65.0" cy="15.0" r="3.80"/><circle class="off" cx="75.0" cy="15.0" r="3.80"/><circle cx="85.0" cy="15.0" r="3.80"/><circle class="off" cx="95.0" cy="15.0" r="3.80"/><circle class="off" cx="105.0" cy="15.0" r="3.80"/><circle class="off" cx="65.0" cy="25.0" r="3.80"/><circle class="off" cx="75.0" cy="25.0" r="3.80"/><circle cx="85.0" cy="25.0" r="3.80"/><circle class="off" cx="95.0" cy="25.0" r="3.80"/><circle class="off" cx="105.0" cy="25.0" r="3.80"/><circle class="off" cx="65.0" cy="35.0" r="3.80"/><circle class="off" cx="75.0" cy="35.0" r="3.80"/><circle cx="85.0" cy="35.0" r="3.80"/><circle class="off" cx="95.0" cy="35.0" r="3.80"/><circle class="off" cx="105.0" cy="35.0" r="3.80"/><circle class="off" cx="65.0" cy="45.0" r="3.80"/><circle class="off" cx="75.0" cy="45.0" r="3.80"/><circle cx="85.0" cy="45.0" r="3.80"/><circle class="off" cx="95.0" cy="45.0" r="3.80"/><circle class="off" cx="105.0" cy="45.0" r="3.80"/><circle class="off" cx="65.0" cy="55.0" r="3.80"/><circle class="off" cx="75.0" cy="55.0" r="3.80"/><circle cx="85.0" cy="55.0" r="3.80"/><circle class="off" cx="95.0" cy="55.0" r="3.80"/><circle class="off" cx="105.0" cy="55.0" r="3.80"/><circle class="off" cx="65.0" cy="65.0" r="3.80"/><circle class="off" cx="75.0" cy="65.0" r="3.80"/><circle cx="85.0" cy="65.0" r="3.80"/><circle class="off" cx="95.0" cy="65.0" r="3.80"/><circle class="off" cx="105.0" cy="65.0" r="3.80"/><circle cx="125.0" cy="5.0" r="3.80"/><circle cx="135.0" cy="5.0" r="3.80"/><circle cx="145.0" cy="5.0" r="3.80"/><circle cx="155.0" cy="5.0" r="3.80"/><circle cx="165.0" cy="5.0" r="3.80"/><circle cx="125.0" cy="15.0" r="3.80"/><circle class="off" cx="135.0" cy="15.0" r="3.80"/><circle class="off" cx="145.0" cy="15.0" r="3.80"/><circle class="off" cx="155.0" cy="15.0" r="3.80"/><circle class="off" cx="165.0" cy="15.0" r="3.80"/><circle cx="125.0" cy="25.0" r="3.80"/><circle class="off" cx="135.0" cy="25.0" r="3.80"/><circle class="off" cx="145.0" cy="25.0" r="3.80"/><circle class="off" cx="155.0" cy="25.0" r="3.80"/><circle class="off" cx="165.0" cy="25.0" r="3.80"/><circle cx="125.0" cy="35.0" r="3.80"/><circle cx="135.0" cy="35.0" r="3.80"/><circle cx="145.0" cy="35.0" r="3.80"/><circle cx="155.0" cy="35.0" r="3.80"/><circle class="off" cx="165.0" cy="35.0" r="3.80"/><circle cx="125.0" cy="45.0" r="3.80"/><circle class="off" cx="135.0" cy="45.0" r="3.80"/><circle class="off" cx="145.0" cy="45.0" r="3.80"/><circle class="off" cx="155.0" cy="45.0" r="3.80"/><circle class="off" cx="165.0" cy="45.0" r="3.80"/><circle cx="125.0" cy="55.0" r="3.80"/><circle class="off" cx="135.0" cy="55.0" r="3.80"/><circle class="off" cx="145.0" cy="55.0" r="3.80"/><circle class="off" cx="155.0" cy="55.0" r="3.80"/><circle class="off" cx="165.0" cy="55.0" r="3.80"/><circle cx="125.0" cy="65.0" r="3.80"/><circle cx="135.0" cy="65.0" r="3.80"/><circle cx="145.0" cy="65.0" r="3.80"/><circle cx="155.0" cy="65.0" r="3.80"/><circle cx="165.0" cy="65.0" r="3.80"/><circle class="off" cx="185.0" cy="5.0" r="3.80"/><circle cx="195.0" cy="5.0" r="3.80"/><circle cx="205.0" cy="5.0" r="3.80"/><circle cx="215.0" cy="5.0" r="3.80"/><circle class="off" cx="225.0" cy="5.0" r="3.80"/><circle cx="185.0" cy="15.0" r="3.80"/><circle class="off" cx="195.0" cy="15.0" r="3.80"/><circle class="off" cx="205.0" cy="15.0" r="3.80"/><circle class="off" cx="215.0" cy="15.0" r="3.80"/><circle cx="225.0" cy="15.0" r="3.80"/><circle cx="185.0" cy="25.0" r="3.80"/><circle class="off" cx="195.0" cy="25.0" r="3.80"/><circle class="off" cx="205.0" cy="25.0" r="3.80"/><circle class="off" cx="215.0" cy="25.0" r="3.80"/><circle cx="225.0" cy="25.0" r="3.80"/><circle cx="185.0" cy="35.0" r="3.80"/><circle cx="195.0" cy="35.0" r="3.80"/><circle cx="205.0" cy="35.0" r="3.80"/><circle cx="215.0" cy="35.0" r="3.80"/><circle cx="225.0" cy="35.0" r="3.80"/><circle cx="185.0" cy="45.0" r="3.80"/><circle class="off" cx="195.0" cy="45.0" r="3.80"/><circle class="off" cx="205.0" cy="45.0" r="3.80"/><circle class="off" cx="215.0" cy="45.0" r="3.80"/><circle cx="225.0" cy="45.0" r="3.80"/><circle cx="185.0" cy="55.0" r="3.80"/><circle class="off" cx="195.0" cy="55.0" r="3.80"/><circle class="off" cx="205.0" cy="55.0" r="3.80"/><circle class="off" cx="215.0" cy="55.0" r="3.80"/><circle cx="225.0" cy="55.0" r="3.80"/><circle cx="185.0" cy="65.0" r="3.80"/><circle class="off" cx="195.0" cy="65.0" r="3.80"/><circle class="off" cx="205.0" cy="65.0" r="3.80"/><circle class="off" cx="215.0" cy="65.0" r="3.80"/><circle cx="225.0" cy="65.0" r="3.80"/><circle cx="245.0" cy="5.0" r="3.80"/><circle cx="255.0" cy="5.0" r="3.80"/><circle cx="265.0" cy="5.0" r="3.80"/><circle cx="275.0" cy="5.0" r="3.80"/><circle class="off" cx="285.0" cy="5.0" r="3.80"/><circle cx="245.0" cy="15.0" r="3.80"/><circle class="off" cx="255.0" cy="15.0" r="3.80"/><circle class="off" cx="265.0" cy="15.0" r="3.80"/><circle class="off" cx="275.0" cy="15.0" r="3.80"/><circle cx="285.0" cy="15.0" r="3.80"/><circle cx="245.0" cy="25.0" r="3.80"/><circle class="off" cx="255.0" cy="25.0" r="3.80"/><circle class="off" cx="265.0" cy="25.0" r="3.80"/><circle class="off" cx="275.0" cy="25.0" r="3.80"/><circle cx="285.0" cy="25.0" r="3.80"/><circle cx="245.0" cy="35.0" r="3.80"/><circle class="off" cx="255.0" cy="35.0" r="3.80"/><circle class="off" cx="265.0" cy="35.0" r="3.80"/><circle class="off" cx="275.0" cy="35.0" r="3.80"/><circle cx="285.0" cy="35.0" r="3.80"/><circle cx="245.0" cy="45.0" r="3.80"/><circle class="off" cx="255.0" cy="45.0" r="3.80"/><circle class="off" cx="265.0" cy="45.0" r="3.80"/><circle class="off" cx="275.0" cy="45.0" r="3.80"/><circle cx="285.0" cy="45.0" r="3.80"/><circle cx="245.0" cy="55.0" r="3.80"/><circle class="off" cx="255.0" cy="55.0" r="3.80"/><circle class="off" cx="265.0" cy="55.0" r="3.80"/><circle class="off" cx="275.0" cy="55.0" r="3.80"/><circle cx="285.0" cy="55.0" r="3.80"/><circle cx="245.0" cy="65.0" r="3.80"/><circle cx="255.0" cy="65.0" r="3.80"/><circle cx="265.0" cy="65.0" r="3.80"/><circle cx="275.0" cy="65.0" r="3.80"/><circle class="off" cx="285.0" cy="65.0" r="3.80"/><circle cx="305.0" cy="5.0" r="3.80"/><circle class="off" cx="315.0" cy="5.0" r="3.80"/><circle class="off" cx="325.0" cy="5.0" r="3.80"/><circle class="off" cx="335.0" cy="5.0" r="3.80"/><circle cx="345.0" cy="5.0" r="3.80"/><circle cx="305.0" cy="15.0" r="3.80"/><circle class="off" cx="315.0" cy="15.0" r="3.80"/><circle class="off" cx="325.0" cy="15.0" r="3.80"/><circle class="off" cx="335.0" cy="15.0" r="3.80"/><circle cx="345.0" cy="15.0" r="3.80"/><circle class="off" cx="305.0" cy="25.0" r="3.80"/><circle cx="315.0" cy="25.0" r="3.80"/><circle class="off" cx="325.0" cy="25.0" r="3.80"/><circle cx="335.0" cy="25.0" r="3.80"/><circle class="off" cx="345.0" cy="25.0" r="3.80"/><circle class="off" cx="305.0" cy="35.0" r="3.80"/><circle class="off" cx="315.0" cy="35.0" r="3.80"/><circle cx="325.0" cy="35.0" r="3.80"/><circle class="off" cx="335.0" cy="35.0" r="3.80"/><circle class="off" cx="345.0" cy="35.0" r="3.80"/><circle class="off" cx="305.0" cy="45.0" r="3.80"/><circle class="off" cx="315.0" cy="45.0" r="3.80"/><circle cx="325.0" cy="45.0" r="3.80"/><circle class="off" cx="335.0" cy="45.0" r="3.80"/><circle class="off" cx="345.0" cy="45.0" r="3.80"/><circle class="off" cx="305.0" cy="55.0" r="3.80"/><circle class="off" cx="315.0" cy="55.0" r="3.80"/><circle cx="325.0" cy="55.0" r="3.80"/><circle class="off" cx="335.0" cy="55.0" r="3.80"/><circle class="off" cx="345.0" cy="55.0" r="3.80"/><circle class="off" cx="305.0" cy="65.0" r="3.80"/><circle class="off" cx="315.0" cy="65.0" r="3.80"/><circle cx="325.0" cy="65.0" r="3.80"/><circle class="off" cx="335.0" cy="65.0" r="3.80"/><circle class="off" cx="345.0" cy="65.0" r="3.80"/></svg><span class="chip">Beta</span></div>
+  <h1>Edit video, photos and sound on your own computer. Nothing is uploaded.</h1>
+  <div class="actions">
+    <a class="dl" id="dl" href="https://github.com/elnaboulsimansour-debug/steady/releases">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+      <span id="dl-text">Download for Windows</span>
+    </a>
+    <span class="meta" id="dl-meta">Free · Windows 10 and 11</span>
+  </div>
+  <div class="notes">
+    <div class="note"><b>Windows may warn you</b>
+      <p>Until the installer is signed, Windows SmartScreen shows a warning. That's expected. Click <em>More info</em>, then <em>Run anyway</em>.</p></div>
+    <div class="note"><b>Your files stay yours</b>
+      <p>Steady works offline and never sends anything about you. It only goes online to check for updates, to send a problem report you write, and to download an AI tool the first time you use it.</p></div>
+  </div>
+  <section class="why" aria-label="Why Steady">
+    <div><h2>Offline and private</h2><p>Your videos never leave your computer. No account, no upload, no watermark.</p></div>
+    <div><h2>Made for Arabic too</h2><p>Captions, titles and the whole app work right to left, in Arabic and Urdu, plus nine more languages.</p></div>
+    <div><h2>No subscription</h2><p>Free. Max, for business and client work, is free for a limited time, and there is no monthly fee.</p></div>
+    <div><h2>Done in minutes</h2><p>16 templates, animated captions, music you may use anywhere, and stabilising that fixes shaky footage.</p></div>
+  </section>
+  <div class="shot"><img src="steady-editor.webp" width="1440" height="880" alt="The Steady editor: a video in the preview, the timeline below, film looks on the right" loading="lazy"></div>
+  <div class="shots">
+    <figure><img src="steady-templates.webp" width="1200" height="900" alt="The Templates window: sixteen ready-made looks with titles and music" loading="lazy"><figcaption>Templates: a whole look in one click</figcaption></figure>
+    <figure><img src="steady-captions.webp" width="1200" height="675" alt="Animated captions: the spoken word lights up in green, in English and Arabic" loading="lazy"><figcaption>Animated captions, in Arabic too</figcaption></figure>
+    <figure><img src="steady-max.webp" width="1200" height="900" alt="The Business page in Max: brand kit with logo, intro and outro" loading="lazy"><figcaption>Max: brand kit, every platform at once, review copies</figcaption></figure>
+  </div>
+</main>
+<footer>
+  <span>Steady</span><span>Free</span><span>Windows 10 and 11</span>
+  <a href="https://github.com/elnaboulsimansour-debug/steady/releases">All versions</a>
+  <a href="https://github.com/elnaboulsimansour-debug/steady">Source</a>
+</footer>
+<script>
+// Point the button straight at the newest installer. Updates without an installer (app-only releases) are skipped:
+// the newest Setup installs, then Steady updates itself. Without this script the button opens the Releases page.
+(function () {
+  var repo = "elnaboulsimansour-debug/steady";
+  fetch("https://api.github.com/repos/" + repo + "/releases?per_page=30", { headers: { Accept: "application/vnd.github+json" } })
+    .then(function (r) { return r.ok ? r.json() : []; })
+    .then(function (rels) {
+      for (var i = 0; i < rels.length; i++) {
+        var rel = rels[i];
+        if (rel.draft) continue;
+        var a = (rel.assets || []).filter(function (x) { return /-Setup\.exe$/i.test(x.name); })[0];
+        if (!a) continue;
+        if (!/^https:\/\/github\.com\//.test(a.browser_download_url)) return;
+        document.getElementById("dl").href = a.browser_download_url;
+        var label = (rel.name || rel.tag_name || "").replace(/^Steady\s*/i, "");
+        document.getElementById("dl-meta").textContent =
+          (label ? label + " · " : "") + Math.round(a.size / 1e6) + " MB · Free · Windows 10 and 11";
+        return;
+      }
+    })
+    .catch(function () {});
+})();
+</script>
+</body>
+</html>

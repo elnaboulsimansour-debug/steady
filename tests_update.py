@@ -32,11 +32,11 @@ def main():
     ver = "9.9.9"
     zp = os.path.join(srv_dir, f"Steady-app-{ver}.zip")
     with zipfile.ZipFile(zp, "w") as z:
-        z.writestr("steady/__init__.py", f'__version__ = "{ver}"\n')
+        z.writestr("steady/__init__.py", f'__version__ = "{ver}"\nEPOCH = 2\n')   # real updates carry the epoch
         z.writestr("run.py", "import os, sys, steady\n"
                              "open(os.environ['MARK'], 'a').write(steady.__version__ + ' ' + os.path.dirname(steady.__file__) + '\\n')\n")
     from_files = {os.path.basename(zp): dict(sha256=sha(zp), size=os.path.getsize(zp))}
-    man = dict(version=ver, notes="Faster everything.\nNew audio studio.", requires=["json"], files=from_files)
+    man = dict(version=ver, epoch=2, notes="Faster everything.\nNew audio studio.", requires=["json"], files=from_files)
     json.dump(man, open(os.path.join(srv_dir, "steady-update.json"), "w"))
 
     class H(http.server.SimpleHTTPRequestHandler):

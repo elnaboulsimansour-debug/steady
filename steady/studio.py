@@ -190,7 +190,7 @@ class StudioMixin:
         clip = [section("Speed", STUDIO_INFO["speed"], self.speed_lbl), self.speed_seg,
                 section("Speed ramp", STUDIO_INFO["ramp"]), self.ramp_curve, rg, hairline(),
                 section("Transition in", STUDIO_INFO["trans"], self.trans_lbl), self.trans_seg, self.trans_dur,
-                section("Clip animation", STUDIO_INFO["anim"]), self.anim_seg]
+                section("Clip animation", STUDIO_INFO["anim"]), self.anim_seg, self._move_box()]
         # ---- gyro + AI fill
         self.b_gyro_file, self.b_gyro_vid = FitButton("LOAD GYRO FILE"), FitButton("USE VIDEO'S GYRO")
         for b in (self.b_gyro_file, self.b_gyro_vid):
@@ -214,7 +214,7 @@ class StudioMixin:
         self.b_model.clicked.connect(self.get_fill_model)
         self.tune_btn = None
         from .app import row
-        adv = [section("Gyro", STUDIO_INFO["gyro"]), gw, row("Use gyro stabilization", self.gyro_on), self.gyro_stat, hairline(),
+        adv = [section("Camera motion data (gyro)", STUDIO_INFO["gyro"]), gw, row("Use gyro stabilization", self.gyro_on), self.gyro_stat, hairline(),
                section("AI edge fill", STUDIO_INFO["aifill"]), row("Neural fill for Fill edges", self.ai_fill), self.b_model]
         self._model_ui()
         return [Accordion(8, "Clip", body(clip), "Speed and speed ramps, how this clip is entered from the previous one, and a slow camera move.", False), Accordion(9, "Gyro + AI fill", body(adv), STUDIO_INFO["gyro"], False)]
@@ -232,6 +232,10 @@ class StudioMixin:
         self.hist.append(self.snapshot())
         self.hist = self.hist[-60:]
         self.redo_stack.clear()
+        import time as _t
+        labels = getattr(self, "hist_labels", [])
+        labels.append(["", _t.strftime("%H:%M")])         # named by the next thing Steady says (say())
+        self.hist_labels, self.redo_labels = labels[-60:], []
 
     def restore(self, snap):
         proj, flags = snap
@@ -245,12 +249,16 @@ class StudioMixin:
         if self.hist and not self.busy:
             self.redo_stack.append(self.snapshot())
             self.restore(self.hist.pop())
+            if getattr(self, "hist_labels", None):
+                self.redo_labels = getattr(self, "redo_labels", []) + [self.hist_labels.pop()]
             self.say("UNDO")
 
     def redo(self):
         if self.redo_stack and not self.busy:
             self.hist.append(self.snapshot())
             self.restore(self.redo_stack.pop())
+            if getattr(self, "redo_labels", None):
+                self.hist_labels = getattr(self, "hist_labels", []) + [self.redo_labels.pop()]
             self.say("REDO")
 
     def set_project(self, proj):
@@ -350,17 +358,21 @@ class StudioMixin:
             lo, hi = c.take.in_s, c.take.in_s + c.length
             ws = [(w.text, c.start + max(0.0, w.start - lo), c.start + max(0.0, w.end - lo)) for w in tr.words
                   if w.kind == "word" and not w.deleted and lo <= (w.start + w.end) / 2 < hi]
-            lines += TR.caption_lines(ws)
+            lines += [(txt, a, b, [w for w in ws if a - 1e-3 <= w[1] < b + 1e-3]) for txt, a, b in TR.caption_lines(ws)]
         if not lines:
             self.say(i18n.t("No speech found for captions"))
             return
         self.push_undo()
         self.project.texts = [t for t in self.project.texts if getattr(t, "preset", "") != "caption"]
-        for txt, a, b in lines:
+        from .captions_fx import attach_words
+        kst = self.store.get("caption_style") or "highlight"
+        for txt, a, b, ws_line in lines:
             it = TextItem(text=txt, start=a, dur=max(0.4, b - a))
             apply_style(it, dict(style))
             it.anim = "fade"
             it.preset = "caption"
+            it.words = attach_words(txt, ws_line, a)        # word timings: the spoken word can light up
+            it.kstyle = kst if it.words else ""
             if TR.RTL_SCRIPTS.search(txt):
                 it.family = "Ibm Plex Sans Arabic"
             elif re.search("[\u0900-\u097f]", txt):
@@ -370,6 +382,20 @@ class StudioMixin:
         self.pv.texts = self.project.texts
         self.pv.update()
         self.say(i18n.t("Captions added") + f"  ·  {len(lines)}")
+
+    def caption_style(self, style, colour=""):
+        """Every caption with word timings gets this word style (and colour); one Undo takes it back."""
+        caps = [t for t in self.project.texts if getattr(t, "words", None)]
+        if not caps:
+            return
+        self.push_undo()
+        for t in caps:
+            t.kstyle = style
+            if colour:
+                t.kcolor = colour
+        self.store.set("caption_style", style)
+        self.pv.update()
+        self.tlw.update()
 
     # ============================================================ transcript
     def open_transcript(self):
@@ -823,8 +849,40 @@ class StudioMixin:
         c.transition = dict(type=TRANS_TYPES[self.trans_seg.currentIndex()], dur=self.trans_dur.value() / 10)
         from .core import CLIP_ANIMS
         c.anim = CLIP_ANIMS[self.anim_seg.currentIndex()]
+        self.move_w.setVisible(c.anim == "move")
         self.trans_lbl.setText(f"{self.trans_dur.value() / 10:.1f} s")
         self._trans_vis(c.transition["type"])
+        self.replan()
+
+    def _move_box(self):
+        """Custom move: the picture's zoom and centre at the start and at the end of the clip; Steady glides between."""
+        from PySide6.QtWidgets import QGridLayout
+        self.move_w = QWidget()
+        g = QGridLayout(self.move_w)
+        g.setContentsMargins(0, 4, 0, 0)
+        g.setHorizontalSpacing(8)
+        g.setVerticalSpacing(4)
+        self.move_sl = {}
+        for col, (end, title) in enumerate((("0", "Start"), ("1", "End"))):
+            cap = QLabel(i18n.t(title))
+            cap.setObjectName("cap")
+            g.addWidget(cap, 0, col * 2, 1, 2)
+            for row, (k, lab, lo, hi, dv) in enumerate((("z", "Zoom", 100, 250, 100 if end == "0" else 125),
+                                                        ("x", "Left / right", -50, 50, 0), ("y", "Up / down", -50, 50, 0)), 1):
+                lb = QLabel(i18n.t(lab))
+                lb.setObjectName("muted")
+                s = TickSlider(lo, hi, dv, height=24)
+                s.valueChanged.connect(lambda v, kk=k + end: self._move_changed(kk, v))
+                g.addWidget(lb, row, col * 2)
+                g.addWidget(s, row, col * 2 + 1)
+                self.move_sl[k + end] = s
+        self.move_w.hide()
+        return self.move_w
+
+    def _move_changed(self, key, v):
+        if self._loading or self.cl is None:
+            return
+        self.cl.move[key] = int(v)
         self.replan()
 
     def _trans_vis(self, t):
@@ -889,6 +947,9 @@ class StudioMixin:
         self._trans_vis(t)
         from .core import CLIP_ANIMS
         self.anim_seg.setCurrentIndex(CLIP_ANIMS.index(c.anim) if c.anim in CLIP_ANIMS else 0)
+        self.move_w.setVisible(c.anim == "move")
+        for k, s in self.move_sl.items():
+            s.setValue(int(c.move.get(k, s.value())), emit=False)
         self._speed_ui()
         self.gyro_on.setChecked(bool((c.settings or {}).get("gyro", False)) and self.st.gyro is not None)
         self.gyro_stat.setText("CALIBRATED" if self.st.gyro is not None else "NO GYRO LOADED")

@@ -8,8 +8,10 @@ everything**, **updates from inside the app**. Free. 100 % offline. No account.
 
 ## Install
 
-**Windows 10/11: run `Steady-Beta-1.0-Setup.exe`.** Everything is inside it (a private Python, Qt, OpenCV, FFmpeg, ONNX
-Runtime with DirectML, and the AI models), so **Setup downloads nothing**. It starts by itself after a 5-second
+**Download: <https://elnaboulsimansour-debug.github.io/steady/>** (always the newest installer).
+
+**Windows 10/11: run the Setup.** Everything is inside it (a private Python, Qt, OpenCV, FFmpeg, ONNX Runtime with
+DirectML, and most AI models), so **Setup downloads nothing**. It starts by itself after a 5-second
 countdown (touch any option to stop it), installs for your user (no admin prompt), checks the install works, and
 opens Steady when it finishes.
 - **"Windows protected your PC"**: SmartScreen shows this for any unsigned download. Click **More info -> Run anyway**.
@@ -17,9 +19,11 @@ opens Steady when it finishes.
 - Running Setup again repairs or updates. Uninstall from Settings -> Apps; your projects are not touched.
 - Rebuild: `installer/build_payload.sh` then `installer/build.sh <payload>` (Linux/macOS, needs NSIS).
 
-The beta is for **Windows 10/11 only**. The macOS build scripts are still in `installer/` for later.
+The beta is for **Windows 10/11 only**.
 
-The only thing still fetched on first use is the Whisper speech model, when you first open the Transcript panel.
+Two AI models are fetched the first time you use them, and Steady shows the size before it starts: the speech model
+(captions, transcript, cut the ums) and the 178 MB background model (remove the background). After that Steady
+updates itself; nothing about you is ever sent.
 
 ## New in Beta 1.0 (second round of fixes)
 
@@ -27,6 +31,10 @@ The only thing still fetched on first use is the Whisper speech model, when you 
 |---|---|
 | Opening files | Home's import card (drag and drop, or Choose a file). Click, drop, recent files, the viewer and the timeline all use one path: videos and photos open in the editor, sound alone opens in the Audio studio, several files at once all come in (several sound files are joined in order; sound dropped with pictures goes to the media bin); unsupported files are named in a toast |
 | Simple mode | Stabilize > Before / After > Export in one line next to Export |
+| Templates | 16 ready-made looks with titles, camera moves and music; apply to an open video or pick clips first |
+| Captions | Animated word-by-word captions (Highlight, Box, Pop, One word, Word by word, Bounce), right to left in Arabic and Urdu |
+| Music | 8 tracks and 12 sound effects made for Steady (free to use anywhere), lowered under speech, Cut to the beat |
+| Workspaces | Simple (the essentials), Pro (every editing tool) and Max (Pro + brand kit, one export for many platforms at their loudness, client review copies with timecode and a shot list, templates, batch with the whole edit, hours for invoices; free for a limited time) |
 | Audio studio | A box above the tools says whether effects change the selection or the whole track; Cut / Keep selection grey out without a selection; history entries say "selection" or "whole track"; drop sound files on the studio to join them |
 | Recovery | Missing media: Locate... (finds the others in that folder too), Retry after reconnecting a drive, or Not now; the backup is deleted only after the project is open again |
 | Captions | Caption language in Settings (for example Arabic speech with an English interface); the model and its size are shown before it downloads; the download shows progress and can be cancelled |
@@ -53,10 +61,10 @@ The only thing still fetched on first use is the Whisper speech model, when you 
 |---|---|
 | Look | A new design system: graphite surfaces in four steps, Steady green only for what is active (the Export button, the playhead, the selection), Inter in sentence case everywhere (no more ALL CAPS, in all 11 languages), one consistent icon set (Lucide, bundled offline), soft radii, a quiet stage behind the picture that takes on the picture's own colours |
 | Dot-matrix | Steady's LED letters are now the signature: the logo, page titles, the timecode, value readouts that light green when you change them, Home's headings |
-| Top bar | Simple / Pro switch, Undo / Redo, a search box (Ctrl+K), Open, a More menu (tour, batch, shortcuts, updates, settings) and one Export button that fills with progress while it works |
+| Top bar | Simple / Pro / Max switch, Undo / Redo, a search box (Ctrl+K), Open, a More menu (tour, batch, shortcuts, updates, settings) and one Export button that fills with progress while it works |
 | Editor | Media bin (Ctrl+B): every file as a picture, drag onto the timeline; Pro mode adds track headers with a sound mute; a calmer timeline; icon toolbar (Clip, Take, Title, Captions, Split, Pacing); sliders you can type into (right-click or just type), double-click resets |
 | Export | An export sheet: YouTube, Reels / TikTok / Shorts (9:16, follows the subject), Instagram feed (1:1), WhatsApp (small file), Master (best quality), or every format at once - with the file size before you start |
-| First run | Pick Simple or Pro from real screenshots of each workspace |
+| First run | Pick Simple, Pro or Max from real screenshots of each workspace |
 | Settings | Sections (General, Performance, Preview and sound, Export, Updates and help), every option explained under it |
 | Help | The (i) buttons are off by default; their explanations moved into the tooltips |
 | AI | **AI voice clean-up** (GTCRN, 0.5 MB, ships with Steady, faster than real time); **auto captions** from speech (local Whisper; the multilingual model downloads once on first use); **smooth slow motion** (optical-flow in-between frames instead of cross-fades); **Cut out** for photos (IS-Net, a one-time 178 MB download, saves a transparent PNG) |
@@ -97,7 +105,7 @@ The only thing still fetched on first use is the Whisper speech model, when you 
 | Search | **Ctrl+K** (or SEARCH in the header): type to find any tool, look, effect, transition or command and run it |
 | Tour | The tutorial and intro videos are gone. The **guided tour** lives in the app: 41 steps that spotlight each control, say what it does and demonstrate it (looks, effects, search and portrait mode included) |
 | Interface | **Interface size** in Settings and the first-run wizard (Compact 75 % / Default 85 % / 100 % / Large 115 %); the default is now more zoomed out. Tighter button padding so labels never clip |
-| Install | Windows Setup is fully offline. New macOS app (Apple Silicon and Intel) |
+| Install | Windows Setup is fully offline |
 | Inspector (6.0.1) | **One page at a time**: the rail picks a section and the right panel shows only that page, with a big title and a one-line description (no more long list of numbered accordions). In the photo editor the rail opens LOOKS and EFFECTS directly |
 | Home (6.0.1) | Rebuilt as a workbench: on the left an **LED panel** that writes "drop a video or photo" in its own dots (dots near the pointer light up, and the whole panel lights when you drag a file over Steady), with Open a video / Open a photo under it; on the right your recent files (a frame from each, where it lives, how long ago) and the tour, folder stabilizing and shortcuts. No idle animation, so Home costs nothing while it sits open. Fully mirrored in Arabic |
 | Speed (6.0.1) | Colour grading runs through a cached **3D LUT** (about 5x faster, within a few levels of the exact maths); grain is 2-3x faster and uses far less memory; look thumbnails render in the background (opening Looks no longer freezes the window); **playback lowers its preview resolution by itself** when a heavy look can't keep up, and goes back to full size when paused; AI models no longer load twice or keep their working memory |
@@ -146,8 +154,6 @@ built here.
   DLL functions), so the final "does Steady start" check could not run here. The **Windows install test**
   workflow (`.github/workflows/setup-test.yml`) builds Setup, installs it silently on a real Windows runner and runs
   the self-test: run it once before you share the file.
-- **The Mac apps on a real Mac** (built on Linux from official macOS packages). The **macOS test** workflow
-  (`mac-test.yml`) builds and self-tests on Apple Silicon.
 - DirectML / Core ML on a real GPU, real Whisper transcription, real GoPro, phone or drone footage.
 - Timing: in the 2-core sandbox, Segment Anything takes about 14 s per photo and LaMa about 16 s per removal.
 - **Android** is not part of this release.

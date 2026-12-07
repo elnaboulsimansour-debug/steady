@@ -88,7 +88,8 @@ def main(notes_file=None):
     roles = dict(app=os.path.basename(zp))
     if setup_name in files:
         roles["setup"] = setup_name
-    man = dict(version=ver, label=version_label(ver), notes=notes, requires=REQUIRES + SETUP_MARKERS, files=files,
+    from steady import EPOCH
+    man = dict(version=ver, epoch=EPOCH, label=version_label(ver), notes=notes, requires=REQUIRES + SETUP_MARKERS, files=files,
                assets=roles)
     with open(os.path.join(out, "steady-update.json"), "w") as f:
         json.dump(man, f, indent=1)

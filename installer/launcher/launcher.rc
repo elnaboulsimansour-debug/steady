@@ -1,7 +1,7 @@
 1 ICON "steady.ico"
 1 VERSIONINFO
-FILEVERSION 1,0,0,2002
-PRODUCTVERSION 1,0,0,2002
+FILEVERSION 1,0,0,2001
+PRODUCTVERSION 1,0,0,2001
 FILEOS 0x40004
 FILETYPE 0x1
 BEGIN
@@ -11,11 +11,11 @@ BEGIN
     BEGIN
       VALUE "CompanyName", "Steady"
       VALUE "FileDescription", "Steady"
-      VALUE "FileVersion", "1.0.0.2002"
+      VALUE "FileVersion", "1.0.0.2001"
       VALUE "InternalName", "Steady"
       VALUE "OriginalFilename", "Steady.exe"
       VALUE "ProductName", "Steady"
-      VALUE "ProductVersion", "1.0.0-beta.2"
+      VALUE "ProductVersion", "1.0.0-beta.1"
     END
   END
   BLOCK "VarFileInfo"

@@ -1,7 +1,7 @@
 ; =====================================================================================================
 ;  STEADY 5 - Setup
 ;
-;  One Steady-Setup.exe that carries EVERYTHING - it downloads nothing:
+;  One Steady-Setup.exe that carries everything Steady needs - Setup itself downloads nothing:
 ;    1. the app (code, fonts, sample files)
 ;    2. a private Python 3.12 (python-build-standalone; touches nothing else on the PC)
 ;    3. every package (Qt, OpenCV, NumPy, SciPy, ONNX Runtime + DirectML, FFmpeg, faster-whisper)
@@ -23,9 +23,9 @@ SetCompressor /SOLID lzma
 SetCompressorDictSize 64
 
 !define APP        "Steady"
-!define VERSION    "1.0.0-beta.2"
-!define VLABEL     "Beta 1.0 (2)"
-!define VNUM       "1.0.0.2002"
+!define VERSION    "1.0.0-beta.1"
+!define VLABEL     "Beta 1.0"
+!define VNUM       "1.0.0.2001"
 !define PUBLISHER  "Steady"
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Steady"
 !define SRC        ".."
@@ -349,9 +349,9 @@ Function Countdown
     Return
   ${EndIf}
   ${If} ${FileExists} "$INSTDIR\runtime\python.exe"
-    SendMessage $BtnGo ${WM_SETTEXT} 0 "STR:REPAIR  $Count"
+    SendMessage $BtnGo ${WM_SETTEXT} 0 "STR:REPAIR IN $Count"
   ${Else}
-    SendMessage $BtnGo ${WM_SETTEXT} 0 "STR:INSTALL  $Count"
+    SendMessage $BtnGo ${WM_SETTEXT} 0 "STR:INSTALL IN $Count"
   ${EndIf}
 FunctionEnd
 Function StopCountdown           ; the user is choosing something: wait for INSTALL
@@ -376,7 +376,7 @@ Function WelcomeShow
   !insertmacro IMAGE 0 0 760 220 "$PLUGINSDIR\hero.bmp" $ImgHero
 
   !insertmacro LABEL 56 222 640 40 "Install Steady" $FTitle ${C_TEXT} ${C_BG}
-  !insertmacro LABEL 56 264 650 60 "The free, offline video and photo editor (public beta). Everything is inside this one file - Python, every component and the AI models - so nothing is downloaded. No internet, no account." $FBody ${C_MUTED} ${C_BG}
+  !insertmacro LABEL 56 264 650 60 "The free, offline video, photo and sound editor (public beta). Everything it needs is inside this file. Two AI tools fetch their model the first time you use them. No account." $FBody ${C_MUTED} ${C_BG}
 
   !insertmacro LABEL 56 336 12 12 "" $FMonoB ${C_GREEN} ${C_GREEN}
   StrCpy $SqDesktop $R9
@@ -411,12 +411,12 @@ Function WelcomeShow
   !insertmacro LABEL 470 510 90 30 "CANCEL" $FMonoB ${C_MUTED} ${C_BG}
   ${NSD_AddStyle} $R9 0x201
   ${NSD_OnClick} $R9 GoCancel
-  !insertmacro BUTTON 566 504 160 42 "INSTALL  5" ${C_INK} ${C_GREEN} GoNext
+  !insertmacro BUTTON 566 504 160 42 "INSTALL IN 5" ${C_INK} ${C_GREEN} GoNext
   StrCpy $BtnGo $R9
 
   ; repairing an existing install?
   ${If} ${FileExists} "$INSTDIR\runtime\python.exe"
-    SendMessage $R9 ${WM_SETTEXT} 0 "STR:REPAIR  5"
+    SendMessage $R9 ${WM_SETTEXT} 0 "STR:REPAIR IN 5"
   ${EndIf}
   ; express install: it starts by itself after a 5-second countdown; touching any option stops the countdown
   StrCpy $Count 5
