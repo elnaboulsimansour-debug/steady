@@ -1,25 +1,33 @@
 name: Windows Setup test (offline installer)
-# Builds Steady-Setup.exe exactly like a release, installs it silently on a clean Windows runner,
-# then runs Steady's self-test with the installed Python. Run it from the Actions tab.
+# Builds Steady-Setup.exe exactly like a release (on Linux: Ubuntu's NSIS has the 64-bit stub, the Windows one does
+# not), then installs it silently on a clean Windows runner and runs Steady's checks there. Nothing is published.
+# For a real release use "Release Steady" (release.yml). Run it from the Actions tab.
 on: [workflow_dispatch]
 jobs:
-  setup:
-    runs-on: windows-latest
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
+      - name: Tools
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq nsis > /dev/null
+          pip install -q -r requirements.txt pillow
       - name: Build the offline payload
-        shell: bash
         run: bash installer/build_payload.sh "$RUNNER_TEMP/sb"
       - name: Build Steady-Setup.exe
-        shell: bash
-        run: |
-          choco install nsis -y --no-progress
-          pip install pillow
-          python tools/sync_version.py
-          if [ -f tools/film/engine.py ]; then python installer/make_art.py; else echo "using the committed installer art"; fi
-          "/c/Program Files (x86)/NSIS/makensis.exe" -V2 -DPAYLOAD="$(cygpath -w "$RUNNER_TEMP/sb/payload")" installer/Steady.nsi
+        run: sh installer/build.sh "$RUNNER_TEMP/sb/payload"
+      - uses: actions/upload-artifact@v4
+        with: { name: steady-setup, path: dist/Steady-Setup.exe, if-no-files-found: error }
+  install:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: steady-setup, path: dist }
       - name: Install silently
         shell: cmd
         run: start /wait dist\Steady-Setup.exe /S /D=C:\SteadyTest
@@ -27,24 +35,22 @@ jobs:
         shell: cmd
         env: { QT_QPA_PLATFORM: offscreen }
         run: C:\SteadyTest\runtime\python.exe C:\SteadyTest\app\run.py --selftest
-      - name: Versions match (app, launcher, Setup)
+      - name: Versions match (app, launcher)
         shell: pwsh
         run: |
           $app = (& C:\SteadyTest\runtime\python.exe C:\SteadyTest\app\run.py --about).Split(" ")[0]
           $exe = (Get-Item C:\SteadyTest\runtime\Steady.exe).VersionInfo.ProductVersion
-          $setup = (Get-Item dist\Steady-Setup.exe).VersionInfo.FileVersion
-          "app $app / launcher $exe / setup $setup"
+          "app $app / launcher $exe"
           if ($app -ne $exe) { throw "launcher version $exe does not match the app $app" }
       - name: Export and reopen an MP4 with sound, a photo and a WAV
         shell: cmd
         env: { QT_QPA_PLATFORM: offscreen }
-        run: C:\SteadyTest\runtime\python.exe C:\SteadyTest\app\tools\verify_install.py
+        run: C:\SteadyTest\app\..\runtime\python.exe C:\SteadyTest\app\tools\verify_install.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: steady-setup
+          name: install-logs
           path: |
-            dist/Steady-Setup.exe
             C:/SteadyTest/install-log.txt
             C:/SteadyTest/app/selftest_report.txt
           if-no-files-found: warn

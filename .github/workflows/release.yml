@@ -1,6 +1,10 @@
 name: Release Steady
-# One button for a release: Linux tests -> Windows Setup built, installed and checked on a clean runner ->
-# release files -> GitHub pre-release. Nothing is published unless every step before it passed.
+# One button for a release:
+#   tests   (Linux)    the 12 required tests
+#   build   (Linux)    offline payload + Steady-Setup.exe with Ubuntu's NSIS (it has the 64-bit stub; the
+#                      Windows/Chocolatey NSIS does not), optional signing, release files
+#   verify  (Windows)  a clean machine: silent install, self-test, versions, export check
+#   publish (Linux)    the GitHub pre-release - only when every job before it passed and publish = yes
 # Run it from the Actions tab (Run workflow). "publish: no" does everything except create the release.
 on:
   workflow_dispatch:
@@ -48,41 +52,62 @@ jobs:
         if: always()
         with: { name: test-logs, path: /tmp/tests_*.log, if-no-files-found: warn }
 
-  setup:
+  build:
     needs: tests
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 120
+    outputs:
+      ver: ${{ steps.files.outputs.ver }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
+      - name: Tools (NSIS with the 64-bit stub, signing tool)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nsis osslsigncode > /dev/null
+          ls /usr/share/nsis/Stubs/ | grep amd64-unicode
+          pip install -q -r requirements.txt pillow
       - name: Build the offline payload
-        shell: bash
         run: bash installer/build_payload.sh "$RUNNER_TEMP/sb"
       - name: Build Steady-Setup.exe
-        shell: bash
         env:
           SIGN_PFX_B64: ${{ secrets.STEADY_SIGN_PFX_BASE64 }}
-          SIGN_PASS: ${{ secrets.STEADY_SIGN_PASS }}
+          STEADY_SIGN_PASS: ${{ secrets.STEADY_SIGN_PASS }}
         run: |
-          choco install nsis -y --no-progress > /dev/null
-          pip install -q pillow
-          python tools/sync_version.py
-          if [ -f tools/film/engine.py ]; then python installer/make_art.py; else echo "using the committed installer art"; fi
-          sign() {                                   # only when the owner has added the signing secrets
-            [ -n "$SIGN_PFX_B64" ] || return 0
+          if [ -n "$SIGN_PFX_B64" ]; then                    # only when the owner has added the signing secrets
             echo "$SIGN_PFX_B64" | base64 -d > "$RUNNER_TEMP/cert.pfx"
-            ST=$(ls "/c/Program Files (x86)/Windows Kits/10/bin/"*/x64/signtool.exe | tail -1)
-            "$ST" sign //f "$(cygpath -w "$RUNNER_TEMP/cert.pfx")" //p "$SIGN_PASS" //fd sha256 \
-              //tr http://timestamp.digicert.com //td sha256 //d Steady "$1"
-            rm -f "$RUNNER_TEMP/cert.pfx"
-          }
-          sign installer/launcher/Steady.exe
-          "/c/Program Files (x86)/NSIS/makensis.exe" -V2 -DPAYLOAD="$(cygpath -w "$RUNNER_TEMP/sb/payload")" installer/Steady.nsi
-          sign dist/Steady-Setup.exe
+            export STEADY_SIGN_PFX="$RUNNER_TEMP/cert.pfx"
+          fi
+          sh installer/build.sh "$RUNNER_TEMP/sb/payload"
+          rm -f "$RUNNER_TEMP/cert.pfx"
+          ls -la dist/Steady-Setup.exe
+      - name: Release files
+        id: files
+        run: |
+          python tools/make_release.py NOTES.md
+          ver=$(python -c "import sys; sys.path.insert(0,'.'); import steady; print(steady.__version__)")
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          cd "dist/release/$ver" && ls -la && sha256sum -c *-Checksums.txt
+          python -c "import json; d=json.load(open('steady-update.json')); assert d['epoch'] >= 2 and 'setup' in d['assets'] and 'app' in d['assets'], d; print(d['version'], d['epoch'], d['assets'])"
+      - uses: actions/upload-artifact@v4
+        with: { name: release-files, path: "dist/release/${{ steps.files.outputs.ver }}/*", if-no-files-found: error }
+
+  verify:
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: release-files, path: rel }
       - name: Install silently on this clean machine
-        shell: cmd
-        run: start /wait dist\Steady-Setup.exe /S /D=C:\SteadyTest
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem rel\*-Setup.exe | Select-Object -First 1
+          "installing $($setup.Name)"
+          Start-Process $setup.FullName -ArgumentList "/S", "/D=C:\SteadyTest" -Wait
+          if (-not (Test-Path C:\SteadyTest\app\run.py)) { throw "Setup did not install the app" }
       - name: Self-test with the installed Python
         shell: cmd
         env: { QT_QPA_PLATFORM: offscreen }
@@ -98,25 +123,31 @@ jobs:
         shell: cmd
         env: { QT_QPA_PLATFORM: offscreen }
         run: C:\SteadyTest\runtime\python.exe C:\SteadyTest\app\tools\verify_install.py
-      - name: Release files
-        shell: bash
-        run: |
-          pip install -q -r requirements.txt
-          python tools/make_release.py NOTES.md
-          ver=$(python -c "import sys; sys.path.insert(0,'.'); import steady; print(steady.__version__)")
-          echo "VER=$ver" >> "$GITHUB_ENV"
-          cd "dist/release/$ver" && ls -la && sha256sum -c *-Checksums.txt
-          python -c "import json; d=json.load(open('steady-update.json')); assert d['epoch'] >= 2 and 'setup' in d['assets'] and 'app' in d['assets'], d; print(d['version'], d['epoch'], d['assets'])"
       - uses: actions/upload-artifact@v4
-        with: { name: release-files, path: "dist/release/${{ env.VER }}/*" }
+        if: always()
+        with:
+          name: install-logs
+          path: |
+            C:/SteadyTest/install-log.txt
+            C:/SteadyTest/app/selftest_report.txt
+          if-no-files-found: warn
+
+  publish:
+    needs: [build, verify]
+    if: ${{ github.event.inputs.publish == 'yes' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: release-files, path: rel }
       - name: Publish the pre-release
-        if: ${{ github.event.inputs.publish == 'yes' }}
-        shell: bash
-        env: { GH_TOKEN: "${{ github.token }}" }
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ needs.build.outputs.ver }}
         run: |
           tag="v$VER"
           if gh release view "$tag" > /dev/null 2>&1; then echo "::error::release $tag already exists"; exit 1; fi
-          label=$(python -c "import sys; sys.path.insert(0,'.'); from steady import version_label; print(version_label('$VER'))")
-          gh release create "$tag" dist/release/$VER/* --title "Steady $label" --prerelease --target "$GITHUB_SHA" \
-            --notes-file "dist/release/$VER/$(ls dist/release/$VER | grep Release-Notes.md)"
+          label=$(python3 -c "import sys; sys.path.insert(0,'.'); from steady import version_label; print(version_label('$VER'))")
+          gh release create "$tag" rel/* --title "Steady $label" --prerelease --target "$GITHUB_SHA" \
+            --notes-file "$(ls rel/*Release-Notes.md | head -1)"
           gh release view "$tag"
