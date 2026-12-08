@@ -14,6 +14,11 @@ update checks (GitHub), problem reports (Discord webhook) and first-use model do
 
 - Repository: **github.com/elnaboulsimansour-debug/steady** (public). Branch `main`. Releases are GitHub Releases,
   tagged `v<version>`, pre-releases while in beta.
+- **Releases run on GitHub Actions:** `.github/workflows/release.yml` (Linux tests -> Windows Setup built, installed
+  and checked -> release files -> pre-release). Test-only packages: `requirements-test.txt`.
+- **`report_hook.txt` at the repository root lives only on GitHub** (installed copies read the Discord link from it).
+  It is not in the source zip, so never mirror a zip onto the repo with deletions: on 2026-12-08 that removed it once
+  (restored from commit baf82a3). `tools/film/` is also not on GitHub; the installer art BMPs are committed.
 - Current version: `__version__` in `steady/__init__.py`. **The numbering restarted** on 2026-12-07: the owner
   withdrew Beta 1.0, (2) and (3) and the next release is `1.0.0-beta.1` = "Beta 1.0" again, with `EPOCH = 2` in
   `steady/__init__.py`. Anything from epoch 1 (an old update copy in `~/.steady/app`, an old release on GitHub) is

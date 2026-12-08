@@ -18,7 +18,7 @@ jobs:
           choco install nsis -y --no-progress
           pip install pillow
           python tools/sync_version.py
-          python installer/make_art.py
+          if [ -f tools/film/engine.py ]; then python installer/make_art.py; else echo "using the committed installer art"; fi
           "/c/Program Files (x86)/NSIS/makensis.exe" -V2 -DPAYLOAD="$(cygpath -w "$RUNNER_TEMP/sb/payload")" installer/Steady.nsi
       - name: Install silently
         shell: cmd

@@ -1,0 +1,122 @@
+name: Release Steady
+# One button for a release: Linux tests -> Windows Setup built, installed and checked on a clean runner ->
+# release files -> GitHub pre-release. Nothing is published unless every step before it passed.
+# Run it from the Actions tab (Run workflow). "publish: no" does everything except create the release.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Create the GitHub release at the end (yes / no)"
+        required: true
+        default: "yes"
+
+permissions:
+  contents: write
+
+concurrency: { group: release, cancel-in-progress: false }
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env: { QT_QPA_PLATFORM: offscreen }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: System libraries for Qt (offscreen) and sound
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libegl1 libgl1 libxkbcommon0 libxkbcommon-x11-0 libfontconfig1 libdbus-1-3 \
+            libglib2.0-0 libportaudio2 fonts-dejavu-core > /dev/null
+      - name: Python packages
+        run: pip install -q -r requirements.txt -r requirements-ai.txt -r requirements-test.txt
+      - name: Required tests
+        run: |
+          set -e
+          for t in tests_v2.py tests_max.py tests_beta.py tests_beta2.py tests_beta3.py tests_update.py tests_export.py \
+                   tests_studio.py tests_text_ui.py tests_photo_ui.py tests_audio.py tests_project.py; do
+            echo "::group::$t"
+            python "$t" 2>&1 | tee "/tmp/$t.log"
+            code=${PIPESTATUS[0]}
+            echo "::endgroup::"
+            last=$(grep -E "PASS" "/tmp/$t.log" | tail -1)
+            echo "$t exit=$code :: $last"
+            if [ "$code" != "0" ] || [ -z "$last" ]; then echo "::error::$t failed"; exit 1; fi
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: test-logs, path: /tmp/tests_*.log, if-no-files-found: warn }
+
+  setup:
+    needs: tests
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Build the offline payload
+        shell: bash
+        run: bash installer/build_payload.sh "$RUNNER_TEMP/sb"
+      - name: Build Steady-Setup.exe
+        shell: bash
+        env:
+          SIGN_PFX_B64: ${{ secrets.STEADY_SIGN_PFX_BASE64 }}
+          SIGN_PASS: ${{ secrets.STEADY_SIGN_PASS }}
+        run: |
+          choco install nsis -y --no-progress > /dev/null
+          pip install -q pillow
+          python tools/sync_version.py
+          if [ -f tools/film/engine.py ]; then python installer/make_art.py; else echo "using the committed installer art"; fi
+          sign() {                                   # only when the owner has added the signing secrets
+            [ -n "$SIGN_PFX_B64" ] || return 0
+            echo "$SIGN_PFX_B64" | base64 -d > "$RUNNER_TEMP/cert.pfx"
+            ST=$(ls "/c/Program Files (x86)/Windows Kits/10/bin/"*/x64/signtool.exe | tail -1)
+            "$ST" sign //f "$(cygpath -w "$RUNNER_TEMP/cert.pfx")" //p "$SIGN_PASS" //fd sha256 \
+              //tr http://timestamp.digicert.com //td sha256 //d Steady "$1"
+            rm -f "$RUNNER_TEMP/cert.pfx"
+          }
+          sign installer/launcher/Steady.exe
+          "/c/Program Files (x86)/NSIS/makensis.exe" -V2 -DPAYLOAD="$(cygpath -w "$RUNNER_TEMP/sb/payload")" installer/Steady.nsi
+          sign dist/Steady-Setup.exe
+      - name: Install silently on this clean machine
+        shell: cmd
+        run: start /wait dist\Steady-Setup.exe /S /D=C:\SteadyTest
+      - name: Self-test with the installed Python
+        shell: cmd
+        env: { QT_QPA_PLATFORM: offscreen }
+        run: C:\SteadyTest\runtime\python.exe C:\SteadyTest\app\run.py --selftest
+      - name: Versions match (app, launcher, Setup)
+        shell: pwsh
+        run: |
+          $app = (& C:\SteadyTest\runtime\python.exe C:\SteadyTest\app\run.py --about).Split(" ")[0]
+          $exe = (Get-Item C:\SteadyTest\runtime\Steady.exe).VersionInfo.ProductVersion
+          "app $app / launcher $exe"
+          if ($app -ne $exe) { throw "launcher version $exe does not match the app $app" }
+      - name: Export and reopen an MP4 with sound, a photo and a WAV
+        shell: cmd
+        env: { QT_QPA_PLATFORM: offscreen }
+        run: C:\SteadyTest\runtime\python.exe C:\SteadyTest\app\tools\verify_install.py
+      - name: Release files
+        shell: bash
+        run: |
+          pip install -q -r requirements.txt
+          python tools/make_release.py NOTES.md
+          ver=$(python -c "import sys; sys.path.insert(0,'.'); import steady; print(steady.__version__)")
+          echo "VER=$ver" >> "$GITHUB_ENV"
+          cd "dist/release/$ver" && ls -la && sha256sum -c *-Checksums.txt
+          python -c "import json; d=json.load(open('steady-update.json')); assert d['epoch'] >= 2 and 'setup' in d['assets'] and 'app' in d['assets'], d; print(d['version'], d['epoch'], d['assets'])"
+      - uses: actions/upload-artifact@v4
+        with: { name: release-files, path: "dist/release/${{ env.VER }}/*" }
+      - name: Publish the pre-release
+        if: ${{ github.event.inputs.publish == 'yes' }}
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          tag="v$VER"
+          if gh release view "$tag" > /dev/null 2>&1; then echo "::error::release $tag already exists"; exit 1; fi
+          label=$(python -c "import sys; sys.path.insert(0,'.'); from steady import version_label; print(version_label('$VER'))")
+          gh release create "$tag" dist/release/$VER/* --title "Steady $label" --prerelease --target "$GITHUB_SHA" \
+            --notes-file "dist/release/$VER/$(ls dist/release/$VER | grep Release-Notes.md)"
+          gh release view "$tag"

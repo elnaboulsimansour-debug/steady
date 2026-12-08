@@ -1,0 +1,4 @@
+# Only for the tests and the build tools (not shipped in Setup): screenshots, fixtures, model checks, audio device
+pillow>=10.0
+onnx>=1.15
+sounddevice>=0.4

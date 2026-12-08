@@ -30,6 +30,6 @@ sign() {
 cd "$(dirname "$0")/.." && mkdir -p dist && python3 tools/sync_version.py
 { python3 -c "import ziglang" 2>/dev/null && sh installer/launcher/build.sh || echo "(ziglang missing: keeping the existing Steady.exe)"; }
 sign installer/launcher/Steady.exe
-python3 installer/make_art.py
+if [ -f tools/film/engine.py ]; then python3 installer/make_art.py; else echo "(film engine not here: using the committed installer art)"; fi
 makensis -V2 -DPAYLOAD="$PAYLOAD" installer/Steady.nsi
 sign dist/Steady-Setup.exe
