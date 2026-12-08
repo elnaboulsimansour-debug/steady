@@ -24,7 +24,8 @@ def main():
     for m in ("cv2", "numpy", "scipy", "yaml", "imageio_ffmpeg"):
         check(f"import {m}", lambda m=m: getattr(importlib.import_module(m), "__version__", "ok"))
     check("import PySide6 (Qt)", lambda: __import__("PySide6").__version__)
-    check("Qt Multimedia (tutorial player)", lambda: bool(importlib.import_module("PySide6.QtMultimedia")) and "ok")
+    # (no Qt Multimedia check: Steady never uses it - the tour draws itself - and Setup ships PySide6-Essentials,
+    #  which leaves it out on purpose)
     from steady.core import ffmpeg_path, detect_encoder, Stabilizer
     check("FFmpeg found", lambda: ffmpeg_path() or (_ for _ in ()).throw(RuntimeError("no ffmpeg")))
     check("hardware encoder detection", lambda: detect_encoder(ffmpeg_path()))

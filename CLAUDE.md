@@ -16,6 +16,9 @@ update checks (GitHub), problem reports (Discord webhook) and first-use model do
   tagged `v<version>`, pre-releases while in beta.
 - **Releases run on GitHub Actions:** `.github/workflows/release.yml` (Linux tests -> Windows Setup built, installed
   and checked -> release files -> pre-release). Test-only packages: `requirements-test.txt`.
+- Setup ships **PySide6-Essentials** (QtCore, QtGui, QtWidgets, QtSvg): never import QtMultimedia or other Add-ons
+  modules. The Setup is built on **Linux** (Ubuntu's NSIS has the amd64 stub); `Steady.exe` must carry the app's
+  version (the release workflow rebuilds it with ziglang and checks).
 - **`report_hook.txt` at the repository root lives only on GitHub** (installed copies read the Discord link from it).
   It is not in the source zip, so never mirror a zip onto the repo with deletions: on 2026-12-08 that removed it once
   (restored from commit baf82a3). `tools/film/` is also not on GitHub; the installer art BMPs are committed.

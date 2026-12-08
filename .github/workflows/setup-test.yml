@@ -14,7 +14,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq nsis > /dev/null
-          pip install -q -r requirements.txt pillow
+          pip install -q -r requirements.txt pillow ziglang
       - name: Build the offline payload
         run: bash installer/build_payload.sh "$RUNNER_TEMP/sb"
       - name: Build Steady-Setup.exe

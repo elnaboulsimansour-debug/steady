@@ -48,6 +48,10 @@ jobs:
             echo "$t exit=$code :: $last"
             if [ "$code" != "0" ] || [ -z "$last" ]; then echo "::error::$t failed"; exit 1; fi
           done
+      - name: Self-test and install check (the same ones the Windows machine runs later)
+        run: |
+          python tools/selftest.py
+          python tools/verify_install.py
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: test-logs, path: /tmp/tests_*.log, if-no-files-found: warn }
@@ -67,7 +71,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq nsis osslsigncode > /dev/null
           ls /usr/share/nsis/Stubs/ | grep amd64-unicode
-          pip install -q -r requirements.txt pillow
+          pip install -q -r requirements.txt pillow ziglang      # ziglang: Steady.exe is rebuilt with this version
       - name: Build the offline payload
         run: bash installer/build_payload.sh "$RUNNER_TEMP/sb"
       - name: Build Steady-Setup.exe
@@ -81,6 +85,17 @@ jobs:
           fi
           sh installer/build.sh "$RUNNER_TEMP/sb/payload"
           rm -f "$RUNNER_TEMP/cert.pfx"
+          python3 - <<'PY'
+          import re, sys
+          sys.path.insert(0, ".")
+          import steady
+          b = open("installer/launcher/Steady.exe", "rb").read()
+          k = "ProductVersion".encode("utf-16le")
+          i = b.find(k)
+          v = re.sub(r"^\x00+", "", b[i + len(k):i + len(k) + 80].decode("utf-16le", "ignore")).split("\x00")[0]
+          print("launcher", v, "/ app", steady.__version__)
+          assert v == steady.__version__, "Steady.exe carries another version"
+          PY
           ls -la dist/Steady-Setup.exe
       - name: Release files
         id: files
