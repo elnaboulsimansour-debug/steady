@@ -6,7 +6,7 @@ import os
 
 from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
-from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QDialog, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QAbstractButton, QCheckBox, QComboBox, QDialog, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
                                QLineEdit, QPushButton, QSizePolicy, QVBoxLayout)
 
 from . import i18n
@@ -143,6 +143,12 @@ class ExportSheet(QDialog):
         self.go.setDefault(True)
         self.go.clicked.connect(self.accept_export)
         nav.addWidget(cancel)
+        self.queued = False
+        if M.is_max(self.mode):
+            qb = QPushButton(i18n.t("Add to queue"))
+            qb.setToolTip(i18n.t("Keep this edit and these settings; export several later, one after another"))
+            qb.clicked.connect(self._to_queue)
+            nav.addWidget(qb)
         nav.addWidget(self.go)
         v.addLayout(nav)
         self.pick(last_key if last_key in self.cards else "youtube")
@@ -177,9 +183,17 @@ class ExportSheet(QDialog):
             g.addWidget(c, n // 4, n % 4)
             self.plat[key] = c
         v.addLayout(g)
-        brand = B.brand_of(st)
+        active, ks = B.kits(st)
+        ready_kits = [n for n, k in ks.items() if B.brand_ready(k)]
+        self.kit = QComboBox()
+        self.kit.addItems(ready_kits)
+        want = st.get("export_kit") if st is not None else ""
+        self.kit.setCurrentText(want if want in ready_kits else (active if active in ready_kits else (ready_kits[0] if ready_kits else "")))
+        self.kit.setToolTip(i18n.t("Which brand kit goes on this video"))
+        self.kit.setVisible(len(ready_kits) > 1)
+        brand = B.brand_of(st, self.kit.currentText() or None)
         self.c_brand = QCheckBox(i18n.t("Add my brand (logo, intro, outro)"))
-        ready = B.brand_ready(brand)
+        ready = B.brand_ready(brand) or bool(ready_kits)
         self.c_brand.setChecked(ready and bool(st.get("export_brand") if st is not None else False))
         self.c_brand.setEnabled(ready)
         if not ready:
@@ -188,9 +202,18 @@ class ExportSheet(QDialog):
         self.c_loud.setChecked(bool(st.get("export_loud")) if st is not None else True)
         self.c_review = QCheckBox(i18n.t("Client review copy and shot list"))
         self.c_review.setChecked(bool(st.get("export_review")) if st is not None else False)
+        self.c_subs = QCheckBox(i18n.t("Subtitle files (SRT and VTT)"))
+        self.c_subs.setToolTip(i18n.t("The captions as files for YouTube, Vimeo, LinkedIn and players, next to each video"))
+        self.c_subs.setChecked(bool(st.get("export_subs")) if st is not None else False)
         row = QHBoxLayout()
-        for c in (self.c_brand, self.c_loud, self.c_review):
+        row.addWidget(self.c_brand)
+        row.addWidget(self.kit)
+        for c in (self.c_loud, self.c_review):
             row.addWidget(c)
+        row.addStretch(1)
+        v.addLayout(row)
+        row = QHBoxLayout()
+        row.addWidget(self.c_subs)
         row.addStretch(1)
         v.addLayout(row)
 
@@ -198,15 +221,24 @@ class ExportSheet(QDialog):
         if not hasattr(self, "plat"):
             return None
         plats = [k for k, c in self.plat.items() if c.isChecked()]
-        ex = dict(platforms=plats, brand=self.c_brand.isChecked(), loud=self.c_loud.isChecked(), review=self.c_review.isChecked())
+        ex = dict(platforms=plats, brand=self.c_brand.isChecked(), loud=self.c_loud.isChecked(), review=self.c_review.isChecked(),
+                  subs=self.c_subs.isChecked(), kit=self.kit.currentText() or None)
         if self.store is not None:
+            self.store.set("export_subs", ex["subs"])
+            self.store.set("export_kit", ex["kit"] or "")
             self.store.set("platforms", ",".join(plats))
             self.store.set("export_brand", ex["brand"])
             self.store.set("export_loud", ex["loud"])
             self.store.set("export_review", ex["review"])
-        if not (plats or ex["brand"] or ex["loud"] or ex["review"]):
+        if not (plats or ex["brand"] or ex["loud"] or ex["review"] or ex["subs"]):
             return None
         return ex
+
+    def _to_queue(self):
+        self.queued = True
+        self.accept_export()
+        if not self.isHidden():                   # it did not go (no file name, or a folder that is not there)
+            self.queued = False
 
     def pick(self, key):
         self.key = key

@@ -25,12 +25,24 @@ Two AI models are fetched the first time you use them, and Steady shows the size
 (captions, transcript, cut the ums) and the 178 MB background model (remove the background). After that Steady
 updates itself; nothing about you is ever sent.
 
+## New in Beta 1.0 (third round)
+
+| Area | What changed |
+|---|---|
+| Simple | A guided path (steady/guide.py): Open, Fix, Style, Text, Music, Export, each with the buttons that matter and Back / Next; the tool rail is Pro and Max only |
+| Top bar | Back (editor to Home, edit kept) and Save and quit (saves to the project's file, asks only the first time, then closes); More > Open project / Save project |
+| Green screen | steady/chroma.py: auto key from the frame border, chroma-distance matte, guided-filter edges, spill removal, light wrap; behind = colour, picture, video or blur |
+| Picture in picture | steady/pip.py: video or picture inset, corner, size, margin, round corners, border, shadow, optional keying |
+| Silences | steady/silence.py: per-recording noise floor and speech level, cuts quiet gaps with air kept; one Undo |
+| Voice-over | steady/voiceover.py: count-in, preview plays with its sound muted, WAV in Videos/Steady/Voice-overs, added as a sound at the playhead |
+| Max | Several brand kits (picked per export), export queue, SRT/VTT subtitle files, handover pack (folder or zip, project pointed at the copies, only real media files), client notes with timecodes, thumbnails |
+| Release | A normal (Latest) GitHub release with Steady-Setup.exe, so .../releases/latest/download/Steady-Setup.exe always downloads the newest installer |
+
 ## New in Beta 1.0 (second round of fixes)
 
 | Area | What changed |
 |---|---|
 | Opening files | Home's import card (drag and drop, or Choose a file). Click, drop, recent files, the viewer and the timeline all use one path: videos and photos open in the editor, sound alone opens in the Audio studio, several files at once all come in (several sound files are joined in order; sound dropped with pictures goes to the media bin); unsupported files are named in a toast |
-| Simple mode | Stabilize > Before / After > Export in one line next to Export |
 | Templates | 16 ready-made looks with titles, camera moves and music; apply to an open video or pick clips first |
 | Captions | Animated word-by-word captions (Highlight, Box, Pop, One word, Word by word, Bounce), right to left in Arabic and Urdu |
 | Music | 8 tracks and 12 sound effects made for Steady (free to use anywhere), lowered under speech, Cut to the beat |

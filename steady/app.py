@@ -50,7 +50,7 @@ TOOL_HINT = {"box": "Drag a rectangle over the subject.", "ellipse": "Drag to dr
              "lasso": "Draw freehand around the subject. Release to close the shape.", "brush": "Paint over the subject. Scroll to change brush size."}
 ASPECTS = ("9:16", "1:1", "16:9")
 DEFAULT = dict(grade=None, mask=None, stab=False, smooth=55, edges=0, ax=[True, True, True], level=False, rs=False, rsa=60, mz=160, lock=0, ls=100,
-               look_path="", look_s=85, look_g=50, look_k=85, fx=None, fx_look=None, lk="", lk_s=100, fr_on=False, fr_asp=[True, True, False], fr_s=50, fr_z=100, gyro=False, ai_fill=False, bg=None)
+               look_path="", look_s=85, look_g=50, look_k=85, fx=None, fx_look=None, lk="", lk_s=100, fr_on=False, fr_asp=[True, True, False], fr_s=50, fr_z=100, gyro=False, ai_fill=False, bg=None, chroma=None, pip=None)
 INFO = dict(
     footage="Pick what you filmed. Each choice sets a good starting smoothness. Fine-tune it with the slider.",
     smooth="How much camera movement is removed. Low keeps natural motion, high gives a locked-off tripod look. Auto measures how shaky your clip is and suggests a value.",
@@ -212,6 +212,12 @@ def plan_from_settings(st, d, look, cl=None, in_f=0, n=0):
         m = VB.load(st.path)
         if m is not None:
             plan.bg = (m, bg["mode"], float(bg.get("amount", 70)), bg.get("colour", "#00b140"), bg.get("image", ""))
+    ck = d.get("chroma") or {}
+    if ck.get("on"):
+        plan.chroma = (dict(ck), in_f, {})
+    pp = d.get("pip") or {}
+    if pp.get("on") and pp.get("path"):
+        plan.pip = (dict(pp), in_f, dict(ck) if ck else None)
     return plan
 
 
@@ -337,10 +343,19 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, MaxMixin, QWidget):
         simple, mx = M.is_simple(getattr(self, "mode", "")), self.is_max()
         batch = (None, None, None) if simple else \
             ("layers", "Batch: apply this edit to a whole folder" if mx else "Batch: stabilise a whole folder", self.batch)
+        has = bool(self.project.clusters) and not self.is_photo()
+        nq = len([j for j in (getattr(self, "export_queue", None) or []) if j["state"] in ("waiting", "running")])
         for ic, label, slot in (("graduation-cap", "Take the tour", self.open_tutorial),
+                                ("folder-open", "Open project", self.load_project),
+                                *([("save", "Save project", self.save_project)] if has else []),
                                 ("layout-grid", "Templates", self.open_templates),
                                 *([batch] if batch[0] else []),
-                                *([("briefcase-business", "Business: brand, templates, review, hours", self.open_business)] if mx else []),
+                                (None, None, None),
+                                *([("briefcase-business", "Business: brand kits, notes, handover, hours", self.open_business),
+                                   ("list-checks", "Export queue" + (f"  ({nq})" if nq else ""), self.open_queue),
+                                   ("image", "Save a thumbnail", self.save_thumbnail),
+                                   ("package", "Handover pack", lambda: self.open_business(4))] if mx else []),
+                                *([(None, None, None)] if mx else []),
                                 ("keyboard", "Keyboard shortcuts", self.show_shortcuts),
                                 ("refresh-cw", "Check for updates", lambda: self.check_updates(manual=True)),
                                 ("gift", "What's new", self.show_whats_new),
@@ -382,6 +397,9 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, MaxMixin, QWidget):
         hp.setFixedHeight(52)
         h = QHBoxLayout()
         h.setSpacing(6)
+        self.b_back = self._tbtn("arrow-left", "Back to Home  (your edit stays open)", self.go_back)
+        self.b_back.hide()
+        h.addWidget(self.b_back)
         self.logo = DotLabel("STEADY", cell=2.7, bold=True)
         self.logo.setCursor(Qt.PointingHandCursor)
         from . import version_label as _vl
@@ -442,6 +460,9 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, MaxMixin, QWidget):
         h.addWidget(self.b_open)
         self.b_more = self._tbtn("ellipsis", "More", self._more_menu)
         h.addWidget(self.b_more)
+        self.b_quit = self._tbtn("log-out", "Save and quit", self.save_and_quit)
+        self.b_quit.hide()
+        h.addWidget(self.b_quit)
         # the old top-bar buttons live on in the More menu (the tour and tests still reach them)
         self.b_tut = QPushButton("Tour")
         self.b_tut.clicked.connect(self.open_tutorial)
@@ -674,6 +695,12 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, MaxMixin, QWidget):
         ch.addWidget(InfoButton("Context panel", INFO["ctx"]))
         il.addLayout(ch)
         il.addWidget(hairline())
+        from .guide import GuideCard                       # Simple mode: the guided steps, above the page
+        self.guidecard = GuideCard()
+        self.guidecard.action.connect(self.guide_action)
+        self.guidecard.stepChanged.connect(self.guide_step)
+        self.guidecard.hide()
+        il.addWidget(self.guidecard)
         self.morph = MorphStack()
         self.ix_video = self.morph.add(self._video_panel())
         ainfo = dict(gain=INFO["gain"], fade=INFO["fade"], mute=INFO["mute"], norm=INFO["norm"])
@@ -754,8 +781,11 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, MaxMixin, QWidget):
                                     "(save it first if you want to keep it). Start the tour?") != QMessageBox.Yes:
                 return
         start = int(self.store.get("tour_step") or 0) if resume else 0
+        back = self.mode
+        if M.is_simple(back):                              # the tour walks the full editor; Simple comes back after
+            self.set_mode("pro")
         self.tour = Tour(self, build_steps(self), start)
-        self.tour.finished.connect(lambda: setattr(self, "tour", None))
+        self.tour.finished.connect(lambda: (setattr(self, "tour", None), self.set_mode(back) if M.is_simple(back) else None))
 
     def _guide_done(self):
         self.guide = None
@@ -870,7 +900,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, MaxMixin, QWidget):
     def _editor_chrome(self, on):
         """Home is full-bleed: the rail, inspector and timeline only exist once something is loaded."""
         QTimer.singleShot(0, self._sync_steps)
-        for w in (self.ip, self.meta, self.mode_seg, self.b_undo, self.b_redo, self.go):
+        for w in (self.ip, self.meta, self.mode_seg, self.b_undo, self.b_redo, self.go, self.b_back, self.b_quit):
             w.setVisible(on)
         self.go_img.setVisible(bool(on and self.cl is not None and getattr(self.cl.take, "photo", "")))
         pal = self.__dict__.get("palette")                # (QWidget.palette() is a method until the search box exists)
@@ -1017,6 +1047,32 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, MaxMixin, QWidget):
             self.resume_edit()
             self.audio_p.load(self.project.clusters[i].audio)
             self.say("CLIP SOUND REPLACED")
+
+    def go_back(self):
+        """Back: from a tool page to the editor, from the editor to Home (the edit stays open to resume)."""
+        if self.busy:
+            return
+        win = getattr(self, "_tool_win", None)
+        if win is not None and win.isVisible():
+            win.close()
+            return
+        if self.stack.currentIndex() == 2 and self.project.clusters:
+            self.resume_edit()
+            return
+        self.go_home()
+
+    def save_and_quit(self):
+        """Save the project (to its file, or ask where the first time) and close Steady."""
+        if self.busy and self.busy in ("export", "batch"):
+            if QMessageBox.question(self, i18n.t("Save and quit"),
+                                    i18n.t("An export is still running. Stop it and quit?")) != QMessageBox.Yes:
+                return
+            self.worker.cancel()
+        if self.project.clusters and not self.is_photo():
+            if not self.save_project(quiet=True):
+                return
+        from PySide6.QtWidgets import QApplication
+        QApplication.instance().quit()
 
     def go_home(self):
         self.stop_play()
@@ -1302,6 +1358,10 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, MaxMixin, QWidget):
         self.go.style().unpolish(self.go)
         self.go.style().polish(self.go)
         then, self._then = self._then, None
+        qn = getattr(self, "_queue_next", None)              # the export queue goes on (even after a failure)
+        if qn is not None and kind == "export":
+            self._queue_next = None
+            QTimer.singleShot(500, lambda: qn(err))
         if getattr(self, "_replan_due", False) and then is None:
             QTimer.singleShot(0, self.replan)
         if err:
@@ -1358,7 +1418,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, MaxMixin, QWidget):
                     look_g=self.ls_g.value(), look_k=self.ls_k.value(), fr_on=self.fr_on.isChecked(),
                     fr_asp=[t.isChecked() for t in self.fr_asp], fr_s=self.fr_s.value(), fr_z=self.fr_z.value(), gyro=self.gyro_on.isChecked(), ai_fill=self.ai_fill.isChecked(),
                     grade=self._cur_grade()[0].dict(), mask=self._cur_grade()[1].dict(),
-                    **{k: (self.cl.settings.get(k) if self.cl is not None else DEFAULT[k]) for k in ("fx", "fx_look", "lk", "lk_s", "bg")})
+                    **{k: (self.cl.settings.get(k) if self.cl is not None else DEFAULT[k]) for k in ("fx", "fx_look", "lk", "lk_s", "bg", "chroma", "pip")})
 
     def apply(self, d):
         d = dict(DEFAULT, **d)
@@ -1964,7 +2024,7 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, MaxMixin, QWidget):
         if not hasattr(self, "_snd"):
             self._snd = Player()
             self._snd_cache = {}
-        if not self._snd.ok or self.cl is None or getattr(self, "_remap", None) is not None:
+        if not self._snd.ok or self.cl is None or getattr(self, "_remap", None) is not None or getattr(self, "_vo_mute", False):
             return
         rack = self.cl.audio
         from . import music as MU
@@ -2035,22 +2095,76 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, MaxMixin, QWidget):
         self._sync_steps()
 
     def _sync_steps(self):
-        """Show the step line only in Simple mode with a video open; tick off what is done."""
+        """Simple mode with a video open is the guided path: the step card instead of the tool rail.
+        (The old Stabilize -> Before / After line is now the guide's Fix and Export steps.)"""
         if not hasattr(self, "steps"):
             return
-        on = (M.is_simple(getattr(self, "mode", "simple")) and getattr(self, "cl", None) is not None and not self.is_photo()
-              and self.stack.currentIndex() == 1)
-        self.steps.setVisible(on)
+        self.steps.setVisible(False)
+        editor = self.stack.currentIndex() == 1 and getattr(self, "cl", None) is not None
+        on = M.is_simple(getattr(self, "mode", "simple")) and editor and not self.is_photo()
+        gc = getattr(self, "guidecard", None)
+        if gc is None:
+            return
+        gc.setVisible(on)
+        if hasattr(self, "rail"):
+            self.rail.setVisible(editor and not on)
         if not on:
             return
-        done = self.stab_on.isChecked()
-        self.s_stab.setIcon(icon("check" if done else "vibrate", T.GREEN if done else T.TEXT, 15))
-        self.s_stab.setText(i18n.t("Stabilized") if done else i18n.t("Stabilize"))
-        self.s_cmp.blockSignals(True)
-        self.s_cmp.setChecked(self._orig_lock)
-        self.s_cmp.blockSignals(False)
-        self.s_cmp.setIcon(icon("eye", T.GREEN if self._orig_lock else T.TEXT, 15))
-        self.s_cmp.setText(i18n.t("Showing before") if self._orig_lock else i18n.t("Before / After"))
+        first = self.project.clusters[0].take.path if self.project.clusters else ""
+        if getattr(self, "_guide_for", None) != first:
+            self._guide_for = first
+            gc.reset()
+            QTimer.singleShot(0, lambda: self.guide_step(0) if gc.isVisible() and not self.busy else None)
+        from . import music as MU
+        gc.mark("stab", self.stab_on.isChecked())
+        gc.mark("compare", bool(self._orig_lock))
+        gc.mark("music", bool(MU.settings(self.project)))
+        gc.mark("captions", bool(self.project.texts))
+        gc.mark("voiceover", any("Voice-overs" in (x.get("path") or "") for x in getattr(self.project, "sounds", [])))
+        gc.mark("greenscreen", bool(((self.cl.settings or {}).get("chroma") or {}).get("on")))
+        gc.mark("vibe", bool(getattr(self, "look_path", "")))
+
+    GUIDE_ACTIONS = {"voice": "voice", "silence": "silence", "vibe": "vibe", "greenscreen": "greenscreen",
+                     "captions": "captions", "voiceover": "voiceover"}
+
+    def guide_action(self, key):
+        if self.busy and key != "compare":
+            self.toast.say(i18n.t("Wait for the current job to finish"), "info")
+            return
+        if key in self.GUIDE_ACTIONS:
+            self.ai_pick(self.GUIDE_ACTIONS[key])
+        elif key == "add":
+            self.pick_file()
+        elif key == "bin":
+            self.toggle_bin()
+        elif key == "stab":
+            self._step_stabilize()
+        elif key == "looks":
+            self.rail_picked("colour")
+        elif key == "title":
+            self.add_text()
+        elif key == "music":
+            self.open_music()
+        elif key == "compare":
+            self._set_orig_lock(not self._orig_lock)
+        elif key == "export":
+            self.export_clicked()
+        QTimer.singleShot(0, self._sync_steps)
+
+    def guide_step(self, i):
+        """Put the matching page under the guide card."""
+        from .guide import STEPS
+        k = STEPS[i][0]
+        if k == "open":
+            self.rail_picked("clip")
+        elif k == "fix":
+            self.rail_picked("stabilize")
+        elif k == "style":
+            self.rail_picked("colour")
+        elif k == "text" and self.project.texts:
+            self.rail_picked("text")
+        if self._orig_lock and k != "export":
+            self._set_orig_lock(False)
 
     def _set_orig_lock(self, on):
         self._orig_lock = bool(on)
@@ -2239,6 +2353,9 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, MaxMixin, QWidget):
         sheet = self.sender()
         self.store.set("export_preset", getattr(sheet, "key", "") or "")
         post = getattr(sheet, "extras", None) if self.is_max() else None
+        if getattr(sheet, "queued", False):
+            self.queue_add(out, list(formats), quality, post or None)
+            return
         keep = self.qual.index()
         try:
             self.qual.setIndex(QUALITIES.index(quality))
@@ -2246,18 +2363,20 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, MaxMixin, QWidget):
         finally:
             self.qual.setIndex(keep)
 
-    def run_export(self, out, aspects, post=None):
-        """post (Max): dict(platforms=[keys], brand=bool, loud=bool, review=bool) - finished after the render by
-        business.deliver / review_copy."""
+    def run_export(self, out, aspects, post=None, project=None):
+        """post (Max): dict(platforms=[keys], brand=bool, kit=name, loud=bool, review=bool, subs=bool) - finished
+        after the render by business.deliver / review_copy / write_subtitles. project: a kept copy (the export
+        queue); by default the open edit."""
+        src_p = project if project is not None else self.project
         f, eng, dev = self.factor(), ("photo", "animation")[self.eng.index()], self.store.get("ai_device")
         q, enc, proxy = QUALITY[QUALITIES[self.qual.index()]], self.store.get("encoder"), self.store.get("proxy")
-        clusters, texts = list(self.project.clusters), self.project.texts
+        clusters, texts = list(src_p.clusters), list(src_p.texts)
         stem, ext = os.path.splitext(out)
         ff = ffmpeg_path()
-        proj = self.project.clone()                           # the music settings as they are now
+        proj = src_p.clone()                                  # the music settings as they are now
         fps0 = self.st.fps if self.st is not None else 30.0
 
-        brand = B.brand_of(self.store) if post and post.get("brand") else None
+        brand = B.brand_of(self.store, post.get("kit")) if post and post.get("brand") else None
         client = self.store.get("client_name") or ""
 
         def job(pr, cancel):
@@ -2343,6 +2462,10 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, MaxMixin, QWidget):
                                 [(c.start, c.end, c.take.label) for c in clusters],
                                 [(x.start, x.start + x.dur, x.text) for x in texts], fps0, client, os.path.basename(stem))
                     done.append(r)
+                if post.get("subs"):                       # SRT + VTT next to every delivered video
+                    off = B.info(brand["intro"])[3] if brand and brand.get("intro") and os.path.isfile(brand["intro"]) else 0.0
+                    for fpath in [x for x in done if x.lower().endswith(".mp4") and not x.endswith("_review.mp4")]:
+                        done += B.write_subtitles(texts, os.path.splitext(fpath)[0], off)
                 self._last_out = done
 
         self._last_out = [out] if not aspects else [f"{stem}_{x.replace(':', 'x')}{ext or '.mp4'}" for x in aspects]

@@ -6,9 +6,9 @@ import os
 
 from PySide6.QtCore import QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import (QApplication, QColorDialog, QDialog, QFileDialog, QGridLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton, QStackedWidget,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, QDialog, QFileDialog, QGridLayout,
+                               QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+                               QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from . import business as B
 from . import i18n
@@ -18,7 +18,7 @@ from .modes import MAX_NOTE
 from .widgets import Segmented, Tabs, TickSlider
 
 t = i18n.t
-TABS = ["Brand kit", "Templates", "Client review", "Hours"]
+TABS = ["Brand kit", "Templates", "Client review", "Notes", "Handover", "Hours"]
 CORNER_LABELS = ["Top left", "Top right", "Bottom left", "Bottom right"]
 
 
@@ -77,7 +77,7 @@ class BusinessSheet(QDialog):
         self.setWindowTitle(t("Business"))
         self.setObjectName("root")
         self.setModal(True)
-        self.resize(780, 620)
+        self.resize(840, 660)
         v = QVBoxLayout(self)
         v.setContentsMargins(28, 22, 28, 20)
         v.setSpacing(12)
@@ -93,7 +93,7 @@ class BusinessSheet(QDialog):
         self.tabs = Tabs(TABS)
         v.addWidget(self.tabs)
         self.stack = QStackedWidget()
-        for build in (self._brand, self._templates, self._review, self._hours):
+        for build in (self._brand, self._templates, self._review, self._notes, self._handover, self._hours):
             page = QWidget()
             lay = QVBoxLayout(page)
             lay.setContentsMargins(0, 8, 0, 0)
@@ -155,6 +155,7 @@ class BusinessSheet(QDialog):
             show()
         pick.clicked.connect(choose)
         rm.clicked.connect(remove)
+        self._shows = getattr(self, "_shows", []) + [show]
         row.addWidget(name, 1)
         row.addWidget(pick)
         row.addWidget(rm)
@@ -163,7 +164,21 @@ class BusinessSheet(QDialog):
 
     # ------------------------------------------------------------ brand kit
     def _brand(self, lay):
-        self.brand = B.brand_of(self.store)
+        self.kit_active, self.kits = B.kits(self.store)
+        self.brand = dict(self.kits[self.kit_active])
+        kr = QHBoxLayout()
+        kr.addWidget(QLabel(t("Kit")))
+        self.kit_box = QComboBox()
+        self.kit_box.setMinimumWidth(220)
+        self.kit_box.setToolTip(t("One kit per client or brand. Export uses the kit you pick there."))
+        self._kit_fill()
+        self.kit_box.currentTextChanged.connect(self._kit_pick)
+        kr.addWidget(self.kit_box, 1)
+        for label, fn in (("New kit", self._kit_new), ("Rename", self._kit_rename), ("Delete", self._kit_delete)):
+            b = QPushButton(t(label))
+            b.clicked.connect(fn)
+            kr.addWidget(b)
+        lay.addLayout(kr)
         g = QGridLayout()
         g.setHorizontalSpacing(18)
         g.setVerticalSpacing(10)
@@ -175,11 +190,13 @@ class BusinessSheet(QDialog):
         self.corner = Segmented([t(x) for x in CORNER_LABELS], B.CORNERS.index(self.brand["corner"]))
         self.corner.changed.connect(lambda i: self._brand_set("corner", B.CORNERS[i]))
         col.addWidget(self.corner)
+        self._sliders = {}
         for key, label, lo, hi in (("size", "Logo size", 3, 40), ("opacity", "Logo strength", 10, 100)):
             r = QHBoxLayout()
             lb = QLabel(t(label))
             lb.setMinimumWidth(110)
             s = TickSlider(lo, hi, self.brand[key])
+            self._sliders[key] = s
             s.valueChanged.connect(lambda val, k=key: self._brand_set(k, val))
             r.addWidget(lb)
             r.addWidget(s, 1)
@@ -221,8 +238,62 @@ class BusinessSheet(QDialog):
         self._save_brand()
 
     def _save_brand(self):
-        self.store.set("brand", __import__("json").dumps(self.brand, ensure_ascii=False))
+        self.kits[self.kit_active] = dict(self.brand)
+        B.save_kits(self.store, self.kit_active, self.kits)
         self.preview.set_brand(self.brand)
+
+    # several kits: one per client
+    def _kit_fill(self):
+        self.kit_box.blockSignals(True)
+        self.kit_box.clear()
+        self.kit_box.addItems(list(self.kits))
+        self.kit_box.setCurrentText(self.kit_active)
+        self.kit_box.blockSignals(False)
+
+    def _kit_pick(self, name):
+        if name not in self.kits:
+            return
+        self.kit_active = name
+        self.brand = dict(self.kits[name])
+        B.save_kits(self.store, self.kit_active, self.kits)
+        self.corner.setIndex(B.CORNERS.index(self.brand["corner"]))
+        for k, sl in self._sliders.items():
+            sl.setValue(self.brand[k], emit=False)
+        for show in self._shows:
+            show()
+        self._paint_swatches()
+        self.preview.set_brand(self.brand)
+
+    def _kit_new(self):
+        if len(self.kits) >= B.MAX_KITS:
+            return
+        name, ok = QInputDialog.getText(self, t("New kit"), t("Client or brand name"))
+        name = B.kit_name(name)
+        if ok and name and name not in self.kits:
+            self.kits[name] = dict(B.BRAND_DEFAULT)
+            self.kit_active = name
+            self._kit_fill()
+            self._kit_pick(name)
+
+    def _kit_rename(self):
+        name, ok = QInputDialog.getText(self, t("Rename"), t("Client or brand name"), text=self.kit_active)
+        name = B.kit_name(name)
+        if ok and name and name not in self.kits:
+            self.kits = {(name if k == self.kit_active else k): v for k, v in self.kits.items()}
+            self.kit_active = name
+            B.save_kits(self.store, self.kit_active, self.kits)
+            self._kit_fill()
+
+    def _kit_delete(self):
+        if len(self.kits) < 2:
+            self.w.toast.say(t("Keep at least one kit."), "info")
+            return
+        if QMessageBox.question(self, "Steady", t("Delete this kit?")) != QMessageBox.Yes:
+            return
+        self.kits.pop(self.kit_active, None)
+        self.kit_active = next(iter(self.kits))
+        self._kit_fill()
+        self._kit_pick(self.kit_active)
 
     def _paint_swatches(self):
         for b, c in zip(self.swatches, self.brand["colors"] + ["#ffffff"] * 3):
@@ -345,6 +416,125 @@ class BusinessSheet(QDialog):
         if p:
             self.accept()
             self.w.make_review(p)
+
+    # ------------------------------------------------------------ notes
+    def _notes(self, lay):
+        lay.addWidget(self._note("Client notes with the time they are about. Add one at the playhead, tick them off "
+                                 "as you fix them. They go into the handover pack."))
+        row = QHBoxLayout()
+        self.nedit = QLineEdit()
+        self.nedit.setPlaceholderText(t("For example: make the logo bigger here"))
+        self.nedit.returnPressed.connect(self._nadd)
+        add = QPushButton(t("Add at the playhead"))
+        add.setObjectName("primary")
+        add.clicked.connect(self._nadd)
+        row.addWidget(self.nedit, 1)
+        row.addWidget(add)
+        lay.addLayout(row)
+        self.nlist = QListWidget()
+        self.nlist.setMinimumHeight(240)
+        self.nlist.itemChanged.connect(self._ntick)
+        self.nlist.itemDoubleClicked.connect(self._ngo)
+        lay.addWidget(self.nlist, 1)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        go = QPushButton(t("Go to the note"))
+        go.clicked.connect(lambda: self._ngo(self.nlist.currentItem()))
+        rm = QPushButton(t("Delete"))
+        rm.clicked.connect(self._ndel)
+        cp = QPushButton(t("Copy all"))
+        cp.clicked.connect(self._ncopy)
+        for b in (go, rm, cp):
+            row.addWidget(b)
+        lay.addLayout(row)
+        self._nkey = self.w.project_key()[0] or ""
+        self.notes = B.notes_of(self.store, self._nkey) if self._nkey else []
+        self._nfill()
+
+    def _nfill(self):
+        self.nlist.blockSignals(True)
+        self.nlist.clear()
+        for i, n in enumerate(self.notes):
+            it = QListWidgetItem(f"{B.tc(n['t'], 30)[:8]}   {n['text']}")
+            it.setFlags(Qt.ItemIsEnabled | Qt.ItemIsSelectable | Qt.ItemIsUserCheckable)
+            it.setCheckState(Qt.Checked if n["done"] else Qt.Unchecked)
+            it.setData(Qt.UserRole, i)
+            self.nlist.addItem(it)
+        if not self.notes:
+            it = QListWidgetItem(t("No notes yet.") if self._nkey else t("Open a video first."))
+            it.setFlags(Qt.NoItemFlags)
+            self.nlist.addItem(it)
+        self.nlist.blockSignals(False)
+
+    def _nsave(self):
+        if self._nkey:
+            B.save_notes(self.store, self._nkey, self.notes)
+
+    def _nadd(self):
+        txt = self.nedit.text().strip()
+        w = self.w
+        if not txt or not self._nkey:
+            return
+        now = (w.cl.start + w.tl.value() / w.st.fps) if w.ready() else 0.0
+        self.notes.append(dict(t=round(now, 2), text=txt[:500], done=False))
+        self.notes.sort(key=lambda n: n["t"])
+        self.nedit.clear()
+        self._nsave()
+        self._nfill()
+
+    def _ntick(self, it):
+        i = it.data(Qt.UserRole)
+        if isinstance(i, int) and 0 <= i < len(self.notes):
+            self.notes[i]["done"] = it.checkState() == Qt.Checked
+            self._nsave()
+
+    def _ngo(self, it):
+        i = it.data(Qt.UserRole) if it is not None else None
+        if isinstance(i, int) and 0 <= i < len(self.notes):
+            self.w.on_seek(self.notes[i]["t"])
+
+    def _ndel(self):
+        it = self.nlist.currentItem()
+        i = it.data(Qt.UserRole) if it is not None else None
+        if isinstance(i, int) and 0 <= i < len(self.notes):
+            self.notes.pop(i)
+            self._nsave()
+            self._nfill()
+
+    def _ncopy(self):
+        lines = [f"{B.tc(n['t'], 30)[:8]}  {n['text']}" + ("  [done]" if n["done"] else "") for n in self.notes]
+        if lines:
+            QApplication.clipboard().setText("\n".join(lines))
+            self.w.toast.say(t("Copied"), "done")
+
+    # ------------------------------------------------------------ handover
+    def _handover(self, lay):
+        lay.addWidget(self._note("One folder with everything a client or another editor needs: the project, every "
+                                 "media file it uses, your finished videos, subtitles and the notes. Moves to any "
+                                 "computer as it is."))
+        self.h_zip = QCheckBox(t("Also pack it into one zip file"))
+        self.h_zip.setChecked(bool(self.store.get("handover_zip")))
+        self.h_zip.toggled.connect(lambda v: self.store.set("handover_zip", bool(v)))
+        lay.addWidget(self.h_zip)
+        outs = [o for o in (getattr(self.w, "recent_out", None) or []) if o and os.path.isfile(o)]
+        self.h_info = QLabel(t("Finished videos to include: {n}").replace("{n}", str(len(outs))))
+        self.h_info.setObjectName("muted")
+        lay.addWidget(self.h_info)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        mk = QPushButton(t("Make the handover pack..."))
+        mk.setObjectName("primary")
+        mk.setEnabled(bool(self.w.project.clusters) and not self.w.is_photo())
+        mk.clicked.connect(self._hmake)
+        row.addWidget(mk)
+        lay.addLayout(row)
+
+    def _hmake(self):
+        d = QFileDialog.getExistingDirectory(self, t("Where should the pack go?"),
+                                             os.path.dirname(self.w.project.clusters[0].take.path))
+        if d:
+            self.accept()
+            self.w.make_handover(d, self.h_zip.isChecked())
 
     # ------------------------------------------------------------ hours
     def _hours(self, lay):

@@ -7,18 +7,19 @@ from . import theme as T
 from .icons import icon
 
 NOTES = [
-    ("briefcase-business", "Simple, Pro and the new Max", "Pick a workspace in the top bar. Max adds a brand kit, every "
-                                                         "platform at once, client review copies, templates and hours - "
-                                                         "free for a limited time."),
+    ("list-checks", "Simple is now step by step", "Six guided steps: Open, Fix, Style, Text, Music, Export. Pro keeps the "
+                                                "full editor with every tool."),
+    ("square-dashed", "Green screen and picture in picture", "Clean hair and edges and no green glow on people. Put a face "
+                                                             "cam, a product or a screen in a corner."),
+    ("audio-waveform", "Remove silences, record a voice-over", "Jump cuts in one click, and talk over your video from the "
+                                                              "playhead. No download."),
+    ("briefcase-business", "Max: more for client work", "Several brand kits, an export queue, subtitle files, handover "
+                                                        "packs, client notes and thumbnails - free for a limited time."),
     ("layout-grid", "Templates, music and animated captions", "16 ready-made looks, Steady's own music free to use anywhere, "
                                                             "and captions where the spoken word lights up - in Arabic too."),
-    ("sparkles", "AI tools, all on one page", "Cut the ums, find the boring parts, clone a vibe, every format at once. "
-                                             "The ones marked Only in Steady you won't find elsewhere."),
+    ("log-out", "Back, and Save and quit", "Back takes you Home with your edit kept. Save and quit saves and closes in one click."),
     ("user-round-x", "Remove the background of a video", "Blur it, make it one colour or put a picture behind - on this computer."),
-    ("sun", "A light theme", "Settings > Appearance. Dark stays the default."),
-    ("message-square-warning", "Report a problem in your own words", "It goes straight to the person who makes Steady - no account needed."),
     ("shield-check", "Your work is kept safe", "A copy of your project is saved every 45 seconds while you edit."),
-    ("refresh-cw", "Updates by themselves", "New versions install on their own. Steady restarts only when nothing is open."),
 ]
 
 

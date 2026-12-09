@@ -583,13 +583,25 @@ class StudioMixin:
         self.say(f"MANIFEST APPLIED - {len(P.clusters)} CLIPS, {P.length:.1f}S" + (f", {len(warns)} WARNINGS" if warns else ""))
         return True
 
-    def save_project(self):
-        p, _ = QFileDialog.getSaveFileName(self, "Save project", os.path.join(os.path.dirname(self.project.clusters[0].take.path) if self.project.clusters else "", "project.steady.yaml"), "Steady project (*.yaml)")
-        if p:
-            if self.cl is not None:
-                self.cl.settings = self.capture()
-            open(p, "w", encoding="utf-8").write(MF.export(self.project, self.project_meta(), pacing_notes=PC.notes(self.pacing) if self.pacing else []))
-            self.say("PROJECT SAVED")
+    def save_project(self, quiet=False):
+        """Save to the project's own file; the first time (or with Save as), ask where. Returns True when saved."""
+        cur = getattr(self, "project_file", "") or ""
+        p = cur if (quiet and cur) else ""
+        if not p:
+            start = cur or os.path.join(os.path.dirname(self.project.clusters[0].take.path) if self.project.clusters else "",
+                                        "project.steady.yaml")
+            p, _ = QFileDialog.getSaveFileName(self, "Save project", start, "Steady project (*.yaml)")
+        if not p:
+            return False
+        if self.cl is not None:
+            self.cl.settings = self.capture()
+        tmp = p + ".part"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write(MF.export(self.project, self.project_meta(), pacing_notes=PC.notes(self.pacing) if self.pacing else []))
+        os.replace(tmp, p)                                 # never a half-written project file
+        self.project_file = p
+        self.say("PROJECT SAVED")
+        return True
 
     SESSION = os.path.join(os.path.expanduser("~"), ".steady", "session.steady.yaml")
 
@@ -662,7 +674,8 @@ class StudioMixin:
         if p:
             t = open(p, encoding="utf-8").read()
             self.manifest_p.edit.setPlainText(t)
-            self.apply_manifest(t)
+            if self.apply_manifest(t):
+                self.project_file = p
 
     # ============================================================= multiverse
     def open_multiverse(self):

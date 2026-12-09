@@ -14,7 +14,8 @@ DEFAULTS = dict(asr_model="auto", asr_lang="app", lang="", tour_step=0, theme="d
                 live_scope=True, preview_sound=True, help_icons7=False, media_bin=False, export_preset="", update_repo="", update_beta=True, seen_version="", update_check=True, update_skip="",
                 update_last=0, text_presets="",
                 brand="", client_name="", hour_rate="", currency="", platforms="", export_brand=False, export_loud=True,
-                export_review=False, caption_style="highlight", adv_tools=False)   # Max: brand is JSON text, platforms comma-separated
+                export_review=False, caption_style="highlight", adv_tools=False,
+                brands="", export_subs=False, export_kit="", handover_zip=False, notes="")   # Max: brand is JSON text, platforms comma-separated
 PERF_MODES = [("AUTO", "auto"), ("QUALITY", "quality"), ("BALANCED", "balanced"), ("ECO", "eco")]
 ENCODERS = [("AUTO", "auto"), ("CPU", "libx264"), ("NVIDIA", "h264_nvenc"), ("INTEL", "h264_qsv"), ("AMD", "h264_amf")]
 PREVIEWS = [540, 720, 960, 1280]

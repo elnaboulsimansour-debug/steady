@@ -135,7 +135,8 @@ def main():
     for mode in M.MODES:
         w.set_mode(mode)
         pump(app, 0.3)
-        rail = {k for k, b in w.rail.buttons.items() if b.isVisible()}
+        rail = {k for k, b in w.rail.buttons.items() if not b.isHidden()}
+        guided = (w.guidecard.isVisible(), w.rail.isVisible())
         w.rail_picked("ai")
         pump(app, 0.4)
         cards = len(w.ai_p.cards)
@@ -145,6 +146,7 @@ def main():
         plat = len(getattr(sh, "plat", {}))
         sh.deleteLater()
         seen[mode] = (rail, cards, presets, plat)
+        check(guided == ((True, False) if mode == "simple" else (False, True)), f"{mode}: guide/rail {guided}")
     s_rail, s_cards, s_pre, s_plat = seen["simple"]
     p_rail, p_cards, p_pre, p_plat = seen["pro"]
     m_rail, m_cards, m_pre, m_plat = seen["max"]

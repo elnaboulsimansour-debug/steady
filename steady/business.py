@@ -48,10 +48,9 @@ class Cancelled(InterruptedError):                     # the window treats this 
 
 
 # ------------------------------------------------------------------ small helpers
-def brand_of(store):
-    """The saved brand kit, with defaults for anything missing or wrong."""
+def _clean_kit(raw):
+    """One brand kit, with defaults for anything missing or of the wrong type."""
     b = dict(BRAND_DEFAULT)
-    raw = store.get("brand") if store is not None else None
     if isinstance(raw, str) and raw.strip():
         try:
             raw = json.loads(raw)
@@ -70,6 +69,49 @@ def brand_of(store):
     b["size"] = max(3, min(40, b["size"]))
     b["opacity"] = max(10, min(100, b["opacity"]))
     return b
+
+
+FIRST_KIT = "My brand"
+MAX_KITS = 50
+
+
+def kit_name(s):
+    s = re.sub(r"[\x00-\x1f]", "", str(s or "")).strip()[:40]
+    return s
+
+
+def kits(store):
+    """(active name, {name: kit}) - one kit per client or brand. The old single kit becomes 'My brand'."""
+    raw = store.get("brands") if store is not None else ""
+    data = None
+    if isinstance(raw, str) and raw.strip():
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            data = None
+    out = {}
+    if isinstance(data, dict) and isinstance(data.get("kits"), dict):
+        for name, k in list(data["kits"].items())[:MAX_KITS]:
+            n = kit_name(name)
+            if n and n not in out:
+                out[n] = _clean_kit(k)
+    if not out:
+        out[FIRST_KIT] = _clean_kit(store.get("brand") if store is not None else None)
+    active = data.get("active") if isinstance(data, dict) else None
+    if active not in out:
+        active = next(iter(out))
+    return active, out
+
+
+def save_kits(store, active, ks):
+    store.set("brands", json.dumps(dict(active=active, kits=ks), ensure_ascii=False))
+    store.set("brand", json.dumps(ks[active], ensure_ascii=False))       # older code paths read this one
+
+
+def brand_of(store, name=None):
+    """A saved brand kit (the active one unless `name` is given), with defaults for anything missing or wrong."""
+    active, ks = kits(store)
+    return dict(ks.get(name) or ks[active])
 
 
 def brand_ready(b):
@@ -382,3 +424,209 @@ def invoice_line(name, seconds, rate=0.0, currency=""):
     if rate:
         line += f" x {rate:g} {currency}".rstrip() + f" = {q * rate:,.2f} {currency}".rstrip()
     return line
+
+
+# ------------------------------------------------------------------ subtitle files
+def _ts(sec, sep=","):
+    ms = int(round(max(0.0, sec) * 1000))
+    h, ms = divmod(ms, 3600000)
+    m, ms = divmod(ms, 60000)
+    s_, ms = divmod(ms, 1000)
+    return f"{h:02d}:{m:02d}:{s_:02d}{sep}{ms:03d}"
+
+
+def subtitle_cues(texts):
+    """(start, end, text) for the captions (texts made from speech); if there are none, every title."""
+    items = [x for x in texts if getattr(x, "words", None)] or list(texts)
+    cues = []
+    for x in sorted(items, key=lambda i: i.start):
+        txt = " ".join(str(x.text or "").split("\n")).strip()
+        txt = re.sub(r"<[^>]*>", "", txt).replace("-->", "->")    # no markup or cue arrows get into a player
+        if txt and x.dur > 0.05:
+            cues.append((x.start, x.start + x.dur, txt))
+    return cues
+
+
+def write_subtitles(texts, stem, offset=0.0):
+    """stem.srt and stem.vtt next to the video (offset: seconds of intro before the edit). Returns the paths written
+    ([] when there is no text)."""
+    cues = [(a + offset, b + offset, x) for a, b, x in subtitle_cues(texts)]
+    if not cues:
+        return []
+    srt = "".join(f"{i}\n{_ts(a)} --> {_ts(b)}\n{txt}\n\n" for i, (a, b, txt) in enumerate(cues, 1))
+    vtt = "WEBVTT\n\n" + "".join(f"{_ts(a, '.')} --> {_ts(b, '.')}\n{txt}\n\n" for a, b, txt in cues)
+    out = []
+    for ext, body in ((".srt", srt), (".vtt", vtt)):
+        pth = stem + ext
+        with open(pth, "w", encoding="utf-8", newline="\n") as f:
+            f.write(body)
+        out.append(pth)
+    return out
+
+
+# ------------------------------------------------------------------ handover pack
+def _unique(folder, name, used):
+    base, ext = os.path.splitext(name)
+    base, ext = safe_name(base, "file"), re.sub(r"[^\w.]", "", ext)[:10]
+    cand, n = base + ext, 2
+    while cand.lower() in used:
+        cand, n = f"{base} ({n}){ext}", n + 1
+    used.add(cand.lower())
+    return os.path.join(folder, cand)
+
+
+def handover(dest, title, project_yaml, media, exports, notes, texts, make_zip=False, progress=None, cancel=None):
+    """Everything a client or another editor needs, in one folder (and a zip if asked):
+         <title>/Project/<title>.steady.yaml    the edit, pointing at the copied media
+         <title>/Media/...                      every video, photo, sound and music file the edit uses
+         <title>/Exports/...                    the finished videos (and their subtitles)
+         <title>/Notes.txt                      client notes with timecodes, and what is inside
+    Returns the folder (or the zip) path."""
+    import shutil
+    root = os.path.join(dest, safe_name(title, "Handover"))
+    n = 2
+    base = root
+    while os.path.exists(root):
+        root, n = f"{base} ({n})", n + 1
+    for sub in ("Project", "Media", "Exports"):
+        os.makedirs(os.path.join(root, sub))
+    files = [m for m in dict.fromkeys(media) if m and os.path.isfile(m)]
+    outs = [e for e in dict.fromkeys(exports) if e and os.path.isfile(e)]
+    total = max(1, sum(os.path.getsize(f) for f in files + outs))
+    done = 0
+    used, moved = set(), {}
+    for group, folder in ((files, "Media"), (outs, "Exports")):
+        for f in group:
+            if cancel and cancel():
+                raise Cancelled()
+            dst = _unique(os.path.join(root, folder), os.path.basename(f), used)
+            shutil.copy2(f, dst)
+            moved[os.path.abspath(f)] = dst
+            done += os.path.getsize(f)
+            if progress:
+                progress(done / total * (0.8 if make_zip else 1.0))
+    import yaml
+
+    def point(v):                                         # point the edit at the copies (every path value)
+        if isinstance(v, dict):
+            return {k: point(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [point(x) for x in v]
+        if isinstance(v, str) and len(v) < 1000 and os.path.isabs(v):
+            return moved.get(os.path.abspath(v), v)
+        return v
+    doc = point(yaml.safe_load(project_yaml))
+    text = yaml.safe_dump(doc, allow_unicode=True, sort_keys=False)
+    with open(os.path.join(root, "Project", safe_name(title, "project") + ".steady.yaml"), "w", encoding="utf-8") as f:
+        f.write(text)
+    subs = write_subtitles(texts, os.path.join(root, "Exports", safe_name(title, "subtitles")))
+    lines = [title, "=" * max(4, len(title)), "",
+             "Project: open Project/*.steady.yaml in Steady (More > Open project). If Steady asks where a file is,",
+             "point it at the Media folder.", "",
+             f"Media files: {len(files)}", f"Exported videos: {len(outs)}", f"Subtitle files: {len(subs)}", ""]
+    if notes:
+        lines += ["Notes", "-----"]
+        lines += [f"{_ts(nt.get('t', 0)).split(',')[0]}  {nt.get('text', '')}" + ("  [done]" if nt.get("done") else "") for nt in notes]
+    with open(os.path.join(root, "Notes.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    if not make_zip:
+        if progress:
+            progress(1.0)
+        return root
+    import zipfile
+    zpath = root + ".zip"
+    every = [os.path.join(dp, fn) for dp, _d, fns in os.walk(root) for fn in fns]
+    with zipfile.ZipFile(zpath, "w", zipfile.ZIP_STORED, allowZip64=True) as z:   # video is already compressed
+        for k, fpath in enumerate(every):
+            if cancel and cancel():
+                raise Cancelled()
+            z.write(fpath, os.path.relpath(fpath, os.path.dirname(root)))
+            if progress:
+                progress(0.8 + 0.2 * (k + 1) / max(1, len(every)))
+    shutil.rmtree(root, ignore_errors=True)
+    return zpath
+
+
+# ------------------------------------------------------------------ client notes
+def notes_of(store, key):
+    """Timecoded notes for one project: [{t, text, done}]."""
+    try:
+        allv = json.loads(store.get("notes") or "{}")
+    except ValueError:
+        allv = {}
+    out = []
+    for n in (allv.get(key) or [])[:500] if isinstance(allv, dict) else []:
+        if isinstance(n, dict) and isinstance(n.get("text"), str):
+            tt = n.get("t", 0)
+            out.append(dict(t=float(tt) if isinstance(tt, (int, float)) and not isinstance(tt, bool) else 0.0,
+                            text=n["text"][:500], done=bool(n.get("done"))))
+    return sorted(out, key=lambda n: n["t"])
+
+
+def save_notes(store, key, notes):
+    try:
+        allv = json.loads(store.get("notes") or "{}")
+        if not isinstance(allv, dict):
+            allv = {}
+    except ValueError:
+        allv = {}
+    if notes:
+        allv[key] = notes[:500]
+    else:
+        allv.pop(key, None)
+    if len(allv) > 300:                                   # keep the newest projects
+        for k in list(allv)[: len(allv) - 300]:
+            allv.pop(k)
+    store.set("notes", json.dumps(allv, ensure_ascii=False))
+
+
+# ------------------------------------------------------------------ thumbnail
+def thumbnail(bgr, path, title="", brand=None, size=(1280, 720)):
+    """A video thumbnail from one frame: filled to 16:9, an optional big title in the brand's first colour, the
+    brand logo in its corner. Saved as JPEG (PNG if the name says so)."""
+    import cv2
+    import numpy as np
+    W, H = size
+    h, w = bgr.shape[:2]
+    sc = max(W / w, H / h)
+    im = cv2.resize(bgr, (int(w * sc + 0.5), int(h * sc + 0.5)), interpolation=cv2.INTER_AREA)
+    y0, x0 = (im.shape[0] - H) // 2, (im.shape[1] - W) // 2
+    im = np.ascontiguousarray(im[y0:y0 + H, x0:x0 + W])
+    from PySide6.QtCore import QRectF, Qt
+    from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPixmap
+    q = QImage(im.data, W, H, 3 * W, QImage.Format_BGR888).copy()
+    p = QPainter(q)
+    p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing | QPainter.SmoothPixmapTransform)
+    if title.strip():
+        g = QColor(0, 0, 0, 150)
+        from PySide6.QtGui import QLinearGradient
+        lg = QLinearGradient(0, H * 0.45, 0, H)
+        lg.setColorAt(0, QColor(0, 0, 0, 0))
+        lg.setColorAt(1, g)
+        p.fillRect(0, int(H * 0.45), W, H, lg)
+        f = QFont((brand or {}).get("font") or "Inter")
+        f.setPixelSize(int(H * 0.11))
+        f.setWeight(QFont.Black)
+        p.setFont(f)
+        col = QColor(((brand or {}).get("colors") or ["#ffffff"])[0])
+        r = QRectF(W * 0.05, H * 0.55, W * 0.9, H * 0.4)
+        p.setPen(QPen(QColor(0, 0, 0, 220), max(4, H // 90)))
+        p.drawText(r, Qt.AlignLeft | Qt.AlignBottom | Qt.TextWordWrap, title.strip()[:80])
+        p.setPen(col)
+        p.drawText(r.translated(-2, -2), Qt.AlignLeft | Qt.AlignBottom | Qt.TextWordWrap, title.strip()[:80])
+    if brand and brand.get("logo") and os.path.isfile(brand["logo"]):
+        pm = QPixmap(brand["logo"])
+        if not pm.isNull():
+            lw = W * brand.get("size", 12) / 100
+            lh = lw * pm.height() / max(1, pm.width())
+            m = H * 0.04
+            c = brand.get("corner", "br")
+            x = m if c in ("tl", "bl") else W - m - lw
+            y = m if c in ("tl", "tr") else H - m - lh
+            p.setOpacity(brand.get("opacity", 85) / 100)
+            p.drawPixmap(QRectF(x, y, lw, lh).toRect(), pm)
+    p.end()
+    fmt = "PNG" if path.lower().endswith(".png") else "JPG"
+    if not q.save(path, fmt, 92):
+        raise RuntimeError("could not save the thumbnail")
+    return path

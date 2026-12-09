@@ -160,6 +160,16 @@ Top level
   "move" = custom start->end framing (Cluster.move). First run is 3 pages (onboard.ROUTE). Advanced tools toggle
   hides branch/astext cards. History list = StudioMixin.hist_labels (named by say()). `installer/build.sh` signs
   when STEADY_SIGN_PFX is set. Site screenshots: `tools/site_shots.py`. Tests: `tests_v2.py`.
+- **Round three (Beta 1.0):** `guide.py` (Simple = GuideCard: six steps; Main.guide_action / guide_step /
+  _sync_steps hide the rail in Simple), Back (`go_back`) and Save and quit (`save_and_quit`, `save_project(quiet)`
+  keeps `project_file`, atomic write), `chroma.py` (green screen, clip setting "chroma", Plan.chroma, applied in
+  `_render_core` before stabilizing), `pip.py` (clip setting "pip", Plan.pip, applied last in `render`),
+  `keying_sheet.py` (both windows, live, one Undo), `silence.py` + `silence_sheet.py` (level-based jump cuts via
+  Project.cut_spans), `voiceover.py` (sounddevice InputStream; takes go to project.sounds), `queue_sheet.py` +
+  MaxMixin.queue_* (run_export(project=clone); Main.finish calls `_queue_next` even after an error), business.py
+  kits()/save_kits() (store "brands" JSON, old "brand" migrates to "My brand"), write_subtitles, handover (media only
+  from MaxMixin.project_media, never any path in the yaml), notes_of/save_notes (store "notes"), thumbnail.
+  Manifest keys `green_screen` and `picture_in_picture` (validated). Tests: `tests_v3.py`.
 - **Max (business):** `modes.py` (the three workspaces), `business.py` (no Qt: brand kit, platform list + loudness,
   `finish`/`deliver` ffmpeg post-pass after the normal export, review copies with drawtext through text files,
   shot list CSV, templates in `~/.steady/templates`, `Hours` in `~/.steady/hours.json`), `business_sheet.py` (the

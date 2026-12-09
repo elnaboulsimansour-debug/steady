@@ -237,10 +237,10 @@ def t_rail():
     w.ai_open()
     pump(app, 0.2)
     simple_cards = set(w.ai_p.cards)
-    assert simple_cards == {"ghost", "vibe", "formats", "bg_video", "captions", "voice"}, simple_cards
+    assert simple_cards == {"ghost", "vibe", "formats", "bg_video", "captions", "voice", "silence", "greenscreen", "voiceover"}, simple_cards
     w.set_mode("pro")
     pump(app, 0.2)
-    assert len(w.ai_p.cards) == 11 and w._ctx_kind == "ai", (len(w.ai_p.cards), w._ctx_kind)   # 13 minus the 2 advanced ones
+    assert len(w.ai_p.cards) == 15 and w._ctx_kind == "ai", (len(w.ai_p.cards), w._ctx_kind)   # 17 minus the 2 advanced ones
     assert all(not r.isHidden() for r in home.new_rows)
     w.set_mode("simple")
     pump(app, 0.2)

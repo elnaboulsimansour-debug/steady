@@ -16,6 +16,12 @@ VIDEO_CARDS = [
         ("astext", "doc", "Edit with any AI chat", "Your whole edit as text: paste it into a chatbot, paste the answer back", True),
         ("autotune", "gauge", "Measure the shake", "Reads how shaky the clip is and sets the smoothness for you", True),
     ]),
+    ("Studio tools", [
+        ("silence", "audio-waveform", "Remove silences", "Cuts every quiet gap out of the whole edit - jump cuts in one click, no download", False),
+        ("greenscreen", "square-dashed", "Green screen", "Takes out a green or blue screen with clean hair and edges", False),
+        ("pip", "picture-in-picture-2", "Picture in picture", "A face cam, product or screen in a box over the clip", False),
+        ("voiceover", "mic", "Record a voice-over", "Talk over the video from the playhead; the take lands on the timeline", False),
+    ]),
     ("AI tools", [
         ("bg_video", "user-round-x", "Remove the background", "Keeps the people and things in front - blur, colour or a picture behind", False),
         ("captions", "captions", "Auto captions", "Turns the speech into timed captions on your video", False),
@@ -39,7 +45,7 @@ PHOTO_CARDS = [
 
 
 # Simple mode shows fewer cards: the everyday ones. Pro shows them all. (Nothing is removed - switch to Pro.)
-SIMPLE_CARDS = {"ghost", "vibe", "formats", "bg_video", "captions", "voice",
+SIMPLE_CARDS = {"ghost", "vibe", "formats", "bg_video", "captions", "voice", "silence", "greenscreen", "voiceover",
                 "cutout", "portrait", "remove", "autolight"}
 
 
@@ -97,6 +103,12 @@ class AIMixin:
                     box.set_value(bg if bg else dict(mode="off"))
         if "cutout" in c:
             c["cutout"].set_state("" if BG.available() else i18n.t("{} MB once").replace("{}", "178"))
+        if "greenscreen" in c:
+            on = bool(((self.cl.settings or {}).get("chroma") or {}).get("on"))
+            c["greenscreen"].set_state("On" if on else "", on)
+        if "pip" in c:
+            on = bool(((self.cl.settings or {}).get("pip") or {}).get("on"))
+            c["pip"].set_state("On" if on else "", on)
         if "pacing" in c:
             c["pacing"].set_state("On" if self.b_pace.isChecked() else "", self.b_pace.isChecked())
         if "vibe" in c:
@@ -142,6 +154,33 @@ class AIMixin:
         self.ai_refresh()
 
     # video
+    def _ai_silence(self):
+        from .silence_sheet import SilenceSheet
+        SilenceSheet(self).exec()
+
+    def _ai_greenscreen(self):
+        from .keying_sheet import GreenScreenSheet
+        self._open_tool(GreenScreenSheet)
+
+    def _ai_pip(self):
+        from .keying_sheet import PipSheet
+        self._open_tool(PipSheet)
+
+    def _ai_voiceover(self):
+        from .voiceover import VoiceOverSheet
+        self._open_tool(VoiceOverSheet)
+
+    def _open_tool(self, cls):
+        """Non-modal tool windows stay beside the preview; one of each at a time."""
+        old = getattr(self, "_tool_win", None)
+        if old is not None:
+            try:
+                old.close()
+            except RuntimeError:
+                pass
+        self._tool_win = cls(self)
+        self._tool_win.show()
+
     def _ai_ghost(self):
         paths = {c.take.path for c in self.project.clusters}
         if paths and all(p in self.transcripts for p in paths):

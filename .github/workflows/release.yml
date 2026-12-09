@@ -1,11 +1,14 @@
 name: Release Steady
 # One button for a release:
-#   tests   (Linux)    the 12 required tests
+#   tests   (Linux)    the 13 required tests
 #   build   (Linux)    offline payload + Steady-Setup.exe with Ubuntu's NSIS (it has the 64-bit stub; the
 #                      Windows/Chocolatey NSIS does not), optional signing, release files
 #   verify  (Windows)  a clean machine: silent install, self-test, versions, export check
-#   publish (Linux)    the GitHub pre-release - only when every job before it passed and publish = yes
+#   publish (Linux)    the GitHub release, marked Latest - only when every job before it passed and publish = yes.
+#                      It carries Steady-Setup.exe, so this link always downloads the newest installer:
+#                      https://github.com/<owner>/<repo>/releases/latest/download/Steady-Setup.exe
 # Run it from the Actions tab (Run workflow). "publish: no" does everything except create the release.
+# "replace: yes" first deletes a release (and its tag) with the same version, to publish a fixed build again.
 on:
   workflow_dispatch:
     inputs:
@@ -13,6 +16,10 @@ on:
         description: "Create the GitHub release at the end (yes / no)"
         required: true
         default: "yes"
+      replace:
+        description: "If a release with this version already exists, delete it (and its tag) first (yes / no)"
+        required: true
+        default: "no"
 
 permissions:
   contents: write
@@ -38,7 +45,7 @@ jobs:
       - name: Required tests
         run: |
           set -e
-          for t in tests_v2.py tests_max.py tests_beta.py tests_beta2.py tests_beta3.py tests_update.py tests_export.py \
+          for t in tests_v3.py tests_v2.py tests_max.py tests_beta.py tests_beta2.py tests_beta3.py tests_update.py tests_export.py \
                    tests_studio.py tests_text_ui.py tests_photo_ui.py tests_audio.py tests_project.py; do
             echo "::group::$t"
             python "$t" 2>&1 | tee "/tmp/$t.log"
@@ -155,14 +162,35 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: release-files, path: rel }
-      - name: Publish the pre-release
+      - name: Publish the release (marked Latest)
         env:
           GH_TOKEN: ${{ github.token }}
           VER: ${{ needs.build.outputs.ver }}
+          REPLACE: ${{ github.event.inputs.replace }}
         run: |
           tag="v$VER"
-          if gh release view "$tag" > /dev/null 2>&1; then echo "::error::release $tag already exists"; exit 1; fi
+          test -f rel/Steady-Setup.exe || { echo "::error::rel/Steady-Setup.exe is missing"; exit 1; }
+          if gh release view "$tag" > /dev/null 2>&1; then
+            if [ "$REPLACE" = "yes" ]; then
+              echo "replacing the existing $tag"
+              gh release delete "$tag" --yes --cleanup-tag
+              sleep 5
+            else
+              echo "::error::release $tag already exists (run again with replace = yes to replace it)"; exit 1
+            fi
+          fi
+          git push origin ":refs/tags/$tag" 2>/dev/null || true          # a tag left without its release
           label=$(python3 -c "import sys; sys.path.insert(0,'.'); from steady import version_label; print(version_label('$VER'))")
-          gh release create "$tag" rel/* --title "Steady $label" --prerelease --target "$GITHUB_SHA" \
+          gh release create "$tag" rel/* --title "Steady $label" --latest --target "$GITHUB_SHA" \
             --notes-file "$(ls rel/*Release-Notes.md | head -1)"
           gh release view "$tag"
+      - name: Check the permanent download link
+        run: |
+          url="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/Steady-Setup.exe"
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" -L -r 0-1023 "$url")
+            echo "$url -> $code"
+            if [ "$code" = "200" ] || [ "$code" = "206" ]; then exit 0; fi
+            sleep 10
+          done
+          echo "::error::the permanent link does not download yet"; exit 1

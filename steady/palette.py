@@ -162,7 +162,17 @@ def build(w):
     add("Templates", "Start", lambda: w.open_templates())
     add("Music and sound effects", "Edit", lambda: w.open_music())
     add("Mode: Max", "Appearance", lambda: (w.store.set("mode", "max"), w.set_mode("max")))
-    add("Business: brand, templates, review, hours", "Max", lambda: (w.store.set("mode", "max"), w.set_mode("max"), w.open_business()))
+    add("Business: brand kits, notes, handover, hours", "Max", lambda: (w.store.set("mode", "max"), w.set_mode("max"), w.open_business()))
+    add("Export queue", "Max", lambda: w.open_queue())
+    add("Save a thumbnail", "Max", lambda: w.save_thumbnail(), ok=video)
+    add("Handover pack", "Max", lambda: (w.store.set("mode", "max"), w.set_mode("max"), w.open_business(4)))
+    add("Client notes", "Max", lambda: (w.store.set("mode", "max"), w.set_mode("max"), w.open_business(3)))
+    add("Remove silences", "Edit", lambda: w.ai_pick("silence"), ok=video)
+    add("Green screen", "Edit", lambda: w.ai_pick("greenscreen"), ok=video)
+    add("Picture in picture", "Edit", lambda: w.ai_pick("pip"), ok=video)
+    add("Record a voice-over", "Edit", lambda: w.ai_pick("voiceover"), ok=video)
+    add("Save and quit", "Start", lambda: w.save_and_quit())
+    add("Open project", "Start", lambda: w.load_project())
     return C
 
 

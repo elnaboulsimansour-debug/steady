@@ -85,6 +85,11 @@ def main(notes_file=None):
                 z.write(os.path.join(d, f), "Steady/" + r)
     files_all = dict(files)
     files_all[os.path.basename(src)] = dict(sha256=sha(src), size=os.path.getsize(src))
+    if setup_name in files:          # the same installer under a name that never changes, for the permanent link
+        import shutil                # .../releases/latest/download/Steady-Setup.exe
+        stable = os.path.join(out, "Steady-Setup.exe")
+        shutil.copy2(os.path.join(out, setup_name), stable)
+        files_all["Steady-Setup.exe"] = dict(sha256=sha(stable), size=os.path.getsize(stable))
     roles = dict(app=os.path.basename(zp))
     if setup_name in files:
         roles["setup"] = setup_name
@@ -106,8 +111,7 @@ def main(notes_file=None):
     print(f"release {ver}: {out}")
     for k, v in files.items():
         print(f"  {k:34s} {v['size'] / 1e6:8.1f} MB  {v['sha256'][:16]}...")
-    pre = " --prerelease" if "-" in ver else ""
-    print(f'\npublish:  gh release create v{ver} "{out}"/* --title "Steady {version_label(ver)}"{pre} --notes-file NOTES.md')
+    print(f'\npublish:  gh release create v{ver} "{out}"/* --title "Steady {version_label(ver)}" --latest --notes-file NOTES.md')
     print("   or:    python tools/publish_release.py   (does both steps)")
     return out
 

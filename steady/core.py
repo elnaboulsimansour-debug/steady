@@ -250,6 +250,8 @@ class Plan:
     mask: object = None             # grade.Mask - where the grade lands, or a local blur/darken/...
     fx: dict = field(default_factory=dict)   # fx.py creative effects {key: 0..100}, applied last
     bg: object = None               # (mattes, mode, amount, colour, image): video_bg.py background replacement
+    chroma: object = None           # (settings, in_f, cache): chroma.py green screen
+    pip: object = None              # (settings, in_f, chroma settings): pip.py picture in picture
 
 
 class Stabilizer:
@@ -630,6 +632,9 @@ class Stabilizer:
         if p.fx:
             from .fx import apply_stack
             out = apply_stack(out, p.fx, i, self.fps)
+        if p.pip is not None:                            # last, so the inset is not graded or moved with the clip
+            from . import pip as PIP
+            out = PIP.apply(out, p.pip[0], (i - p.pip[1]) / self.fps, p.pip[2])
         return out
 
     def _render_core(self, i: int, fs: FrameSource, p: Plan) -> np.ndarray:
@@ -640,6 +645,9 @@ class Stabilizer:
             m = VB.frame_matte(p.bg[0], i)
             if m is not None:
                 src = VB.composite(src, m, *p.bg[1:])
+        if p.chroma is not None and src is not None:      # green screen, before the shake fix for the same reason
+            from . import chroma as CK
+            src = CK.apply(src, p.chroma[0], (i - p.chroma[1]) / self.fps, p.chroma[2])
         h, w = src.shape[:2]
         sc = w / self.w
         if p.rs:

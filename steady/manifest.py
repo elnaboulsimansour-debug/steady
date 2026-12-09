@@ -77,8 +77,54 @@ def clip_to_dict(c, fps):
                    replaced_by=getattr(c.audio, "replace", "") or ""),
         speed=_r(getattr(c, "speed", 1.0), 3), speed_ramp=getattr(c, "ramp", "none"),
     )
+    ck = s.get("chroma") or {}
+    if ck.get("on"):
+        d["green_screen"] = {k: ck[k] for k in _CK_KEYS if k in ck}
+    pp = s.get("pip") or {}
+    if pp.get("on") and pp.get("path"):
+        d["picture_in_picture"] = {k: pp[k] for k in _PIP_KEYS if k in pp}
     d["description"] = describe(d)
     return d
+
+
+_CK_KEYS = ("key", "strength", "soft", "spill", "detail", "wrap", "behind", "colour", "image")
+_PIP_KEYS = ("path", "corner", "size", "margin", "round", "border", "shadow", "chroma", "start")
+_HEX = __import__("re").compile(r"^#[0-9a-fA-F]{6}$")
+
+
+def _green_screen(g, pth, errs, warns):
+    """Validated green-screen settings from a manifest (unknown keys dropped, numbers clamped, files must exist)."""
+    from .chroma import DEFAULT as D
+    out = dict(D, on=True)
+    for k in ("strength", "soft", "spill", "detail", "wrap"):
+        if k in g:
+            out[k] = int(_num(g[k], 0, 100, f"{pth}.green_screen.{k}", errs, warns, D[k]))
+    for k in ("key", "colour"):
+        v = str(g.get(k, out[k]) or "")
+        out[k] = v if (v == "" and k == "key") or _HEX.match(v) else D[k]
+    out["behind"] = _choice(g.get("behind", "colour"), ("colour", "image", "video", "blur"), f"{pth}.green_screen.behind", errs, "colour")
+    im = str(g.get("image", "") or "")
+    out["image"] = os.path.abspath(im) if im and os.path.isfile(im) else ""
+    if im and not out["image"]:
+        warns.append(f"{pth}.green_screen.image: file not found: {im}")
+    return out
+
+
+def _pip(g, pth, errs, warns):
+    from .pip import CORNERS, DEFAULT as D
+    path = str(g.get("path", "") or "")
+    if not path or not os.path.isfile(path):
+        warns.append(f"{pth}.picture_in_picture.path: file not found: {path}")
+        return None
+    out = dict(D, on=True, path=os.path.abspath(path))
+    out["corner"] = _choice(g.get("corner", "br"), CORNERS, f"{pth}.picture_in_picture.corner", errs, "br")
+    for k, lo, hi in (("size", 10, 70), ("margin", 0, 15), ("round", 0, 50)):
+        if k in g:
+            out[k] = int(_num(g[k], lo, hi, f"{pth}.picture_in_picture.{k}", errs, warns, D[k]))
+    out["start"] = float(_num(g.get("start", 0.0), 0, 1e6, f"{pth}.picture_in_picture.start", errs, warns, 0.0))
+    for k in ("border", "shadow", "chroma"):
+        out[k] = bool(g.get(k, D[k]))
+    return out
 
 
 GRADE_KEYS = ("exposure", "contrast", "saturation", "vibrance", "temp", "tint", "highlights", "shadows",
@@ -419,6 +465,14 @@ def parse(text, probe=None, existing=None, require_files=True):
                      amount=_num(mkd.get("strength_pct", 60), 0, 100, f"{pth}.mask.strength_pct", errs, warns, 60),
                      invert=bool(mkd.get("invert", False)))
             s["mask"] = m.dict()
+        if isinstance(cd.get("green_screen"), dict):
+            s["chroma"] = _green_screen(cd["green_screen"], pth, errs, warns)
+        elif "green_screen" in cd:
+            s["chroma"] = None
+        if isinstance(cd.get("picture_in_picture"), dict):
+            s["pip"] = _pip(cd["picture_in_picture"], pth, errs, warns)
+        elif "picture_in_picture" in cd:
+            s["pip"] = None
         cl.settings = s
         cl.anim = _choice(cd.get("animation", "none"), ANIMS, f"{pth}.animation", errs, "none")
         mv = cd.get("move")
@@ -440,7 +494,8 @@ def parse(text, probe=None, existing=None, require_files=True):
         cl.audio.replace = rb if rb and os.path.isfile(rb) else ""
         for k in cd:
             if k not in ("id", "description", "source", "in_s", "out_s", "start_s", "end_s", "duration_s", "timecode", "take", "alternates", "stabilize",
-                         "clone_vibe", "framing", "colour", "mask", "photo", "animation", "move", "transition_in", "audio", "speed", "speed_ramp"):
+                         "clone_vibe", "framing", "colour", "mask", "photo", "animation", "move", "transition_in", "audio", "speed", "speed_ramp",
+                         "green_screen", "picture_in_picture"):
                 warns.append(f"{pth}.{k}: unknown key ignored")
         P.clusters.append(cl)
         t_cursor = cl.end
