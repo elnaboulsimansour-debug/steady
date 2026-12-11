@@ -376,6 +376,8 @@ def main():
         print("ok  ", line)
     print("V3 PASS")
     shutil.rmtree(d, ignore_errors=True)
+    sys.stdout.flush()      # os._exit skips Python's buffers: without this, piped output (CI's tee) loses "V3 PASS"
+    sys.stderr.flush()
     os._exit(0)
 
 
