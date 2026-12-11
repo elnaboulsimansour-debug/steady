@@ -125,8 +125,10 @@ class GuideCard(QWidget):
         self.sub.setText(t(sub))
         while self.btns.count():
             it = self.btns.takeAt(0)
-            if it.widget() is not None:
-                it.widget().deleteLater()
+            wd = it.widget()
+            if wd is not None:                       # hide at once: deleteLater only runs on the next loop pass
+                wd.hide()
+                wd.deleteLater()
         for k, ic, text in acts:
             b = QPushButton(t(text))
             b.setObjectName("guideBtn")
