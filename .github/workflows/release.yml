@@ -4,7 +4,8 @@ name: Release Steady
 #   build   (Linux)    offline payload + Steady-Setup.exe with Ubuntu's NSIS (it has the 64-bit stub; the
 #                      Windows/Chocolatey NSIS does not), optional signing, release files
 #   verify  (Windows)  a clean machine: silent install, self-test, versions, export check
-#   mac     (macOS)    Steady.app for Apple Silicon and Intel as .dmg files, signed ad hoc; self-test and export check
+#   mac     (macOS)    Steady.app for Apple Silicon (macos-15) and Intel (macos-15-intel) as .dmg files, signed ad hoc;
+#                      self-test and export check on each, a real self-update on Apple Silicon
 #   publish (Linux)    the GitHub release, marked Latest - only when every job before it passed and publish = yes.
 #                      It carries Steady-Setup.exe and the two Mac .dmg files, so these links always download the newest:
 #                      https://github.com/<owner>/<repo>/releases/latest/download/Steady-Setup.exe
@@ -159,12 +160,14 @@ jobs:
 
   mac:
     needs: tests
-    runs-on: macos-14
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
       fail-fast: true
       matrix:
-        arch: [arm64, x86_64]
+        include:
+          - { arch: arm64, runner: macos-15 }           # Apple Silicon (macos-14 was retired on 2026-11-02)
+          - { arch: x86_64, runner: macos-15-intel }    # a real Intel Mac, so the Intel app is started too
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -4,12 +4,14 @@ name: macOS app test
 on: [workflow_dispatch]
 jobs:
   mac:
-    runs-on: macos-14
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        arch: [arm64, x86_64]
+        include:
+          - { arch: arm64, runner: macos-15 }           # Apple Silicon (macos-14 was retired on 2026-11-02)
+          - { arch: x86_64, runner: macos-15-intel }    # a real Intel Mac, so the Intel app is started too
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
