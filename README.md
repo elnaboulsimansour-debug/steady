@@ -19,6 +19,19 @@ opens Steady when it finishes.
 - Running Setup again repairs or updates. Uninstall from Settings -> Apps; your projects are not touched.
 - Rebuild: `installer/build_payload.sh` then `installer/build.sh <payload>` (Linux/macOS, needs NSIS).
 
+**Mac (macOS 14 or newer): open the .dmg and drag Steady into Applications.** Two downloads, both self-contained
+like the Windows Setup (a private Python, Qt, OpenCV, FFmpeg, ONNX Runtime with Core ML, the AI models):
+`Steady-Mac-Apple-Silicon.dmg` for M1 and newer, `Steady-Mac-Intel.dmg` for Intel Macs (Apple menu -> About This Mac
+says which). The app is signed ad hoc but not notarized (that needs a paid Apple Developer ID), so the first time:
+- Open Steady, click **Done** on the warning, then **System Settings -> Privacy & Security -> Open Anyway**.
+- If it still won't open: `xattr -dr com.apple.quarantine /Applications/Steady.app` in Terminal.
+- Updates arrive inside Steady exactly as on Windows: small app updates install by themselves, and an update that
+  needs new components downloads the new .dmg, copies the new app next to the old one, and swaps them when Steady
+  closes, then reopens it (one click, "Install now"). Only if Steady can't replace itself (for example it runs from
+  the .dmg) does it open the .dmg for you to drag into Applications.
+- Rebuild: `ARCH=arm64 installer/build_mac.sh` or `ARCH=x86_64 installer/build_mac.sh` (a .dmg on macOS, a .zip on
+  Linux for checking). The release workflow builds both on a Mac runner, signs them ad hoc and runs the self-test.
+
 The beta is for **Windows 10/11 only**.
 
 Two AI models are fetched the first time you use them, and Steady shows the size before it starts: the speech model

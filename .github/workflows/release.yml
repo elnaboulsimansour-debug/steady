@@ -4,9 +4,12 @@ name: Release Steady
 #   build   (Linux)    offline payload + Steady-Setup.exe with Ubuntu's NSIS (it has the 64-bit stub; the
 #                      Windows/Chocolatey NSIS does not), optional signing, release files
 #   verify  (Windows)  a clean machine: silent install, self-test, versions, export check
+#   mac     (macOS)    Steady.app for Apple Silicon and Intel as .dmg files, signed ad hoc; self-test and export check
 #   publish (Linux)    the GitHub release, marked Latest - only when every job before it passed and publish = yes.
-#                      It carries Steady-Setup.exe, so this link always downloads the newest installer:
+#                      It carries Steady-Setup.exe and the two Mac .dmg files, so these links always download the newest:
 #                      https://github.com/<owner>/<repo>/releases/latest/download/Steady-Setup.exe
+#                      https://github.com/<owner>/<repo>/releases/latest/download/Steady-Mac-Apple-Silicon.dmg
+#                      https://github.com/<owner>/<repo>/releases/latest/download/Steady-Mac-Intel.dmg
 # Run it from the Actions tab (Run workflow). "publish: no" does everything except create the release.
 # "replace: yes" first deletes a release (and its tag) with the same version, to publish a fixed build again.
 on:
@@ -45,7 +48,7 @@ jobs:
       - name: Required tests
         run: |
           set -e
-          for t in tests_v3.py tests_v2.py tests_max.py tests_beta.py tests_beta2.py tests_beta3.py tests_update.py tests_export.py \
+          for t in tests_v3.py tests_v2.py tests_max.py tests_beta.py tests_beta2.py tests_beta3.py tests_update.py tests_mac_update.py tests_export.py \
                    tests_studio.py tests_text_ui.py tests_photo_ui.py tests_audio.py tests_project.py; do
             echo "::group::$t"
             python "$t" 2>&1 | tee "/tmp/$t.log"
@@ -154,14 +157,84 @@ jobs:
             C:/SteadyTest/app/selftest_report.txt
           if-no-files-found: warn
 
+  mac:
+    needs: tests
+    runs-on: macos-14
+    timeout-minutes: 90
+    strategy:
+      fail-fast: true
+      matrix:
+        arch: [arm64, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Build Steady.app and the .dmg
+        run: |
+          pip install -q pillow onnx
+          ARCH=${{ matrix.arch }} bash installer/build_mac.sh "$RUNNER_TEMP/mac"
+          ls -la dist/
+      - name: Self-test and export check with the bundled Python
+        env: { QT_QPA_PLATFORM: offscreen }
+        run: |
+          APP="$RUNNER_TEMP/mac/${{ matrix.arch }}/build/Steady.app"
+          PY="$APP/Contents/Resources/runtime/bin/python3"
+          RUN=""
+          if [ "${{ matrix.arch }}" = "x86_64" ]; then
+            if arch -x86_64 /usr/bin/true 2>/dev/null; then RUN="arch -x86_64"; else
+              echo "::warning::Rosetta is not available on this runner: the Intel app was built but not started"; exit 0; fi
+          fi
+          $RUN "$PY" "$APP/Contents/Resources/app/run.py" --selftest
+          $RUN "$PY" "$APP/Contents/Resources/app/tools/verify_install.py"
+          $RUN "$PY" "$APP/Contents/Resources/app/run.py" --about
+      - name: The .dmg opens and holds the app
+        run: |
+          DMG=$(ls dist/Steady-Mac-*.dmg)
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/vol" "$DMG"
+          ls -la "$RUNNER_TEMP/vol"
+          test -x "$RUNNER_TEMP/vol/Steady.app/Contents/MacOS/Steady"
+          codesign --verify --deep --strict "$RUNNER_TEMP/vol/Steady.app"
+          hdiutil detach "$RUNNER_TEMP/vol"
+      - name: Self-update on a real Mac (copy the new app out of the .dmg, swap it in when Steady closes)
+        if: matrix.arch == 'arm64'
+        run: |
+          mkdir -p "$RUNNER_TEMP/Apps"
+          cp -R "$RUNNER_TEMP/mac/arm64/build/Steady.app" "$RUNNER_TEMP/Apps/"
+          APP="$RUNNER_TEMP/Apps/Steady.app"
+          echo old > "$APP/marker.txt"
+          sleep 60 & W=$!
+          "$APP/Contents/Resources/runtime/bin/python3" - "$(ls dist/Steady-Mac-*.dmg)" "$APP" "$W" <<'PY'
+          import sys
+          sys.path.insert(0, sys.argv[2] + "/Contents/Resources/app")
+          from steady import updater as U
+          assert U.can_replace_mac(sys.argv[2]), "the test app should be replaceable"
+          new = U.prepare_mac(sys.argv[1], app=sys.argv[2])
+          U.swap_mac(new, app=sys.argv[2], pid=int(sys.argv[3]), reopen=False)
+          print("new app ready:", new)
+          PY
+          test -f "$APP/marker.txt" || { echo "::error::swapped before Steady closed"; exit 1; }
+          kill $W; wait $W 2>/dev/null || true; sleep 10
+          test ! -f "$APP/marker.txt" || { echo "::error::the new app was not swapped in"; exit 1; }
+          test -x "$APP/Contents/MacOS/Steady"
+          test ! -e "$RUNNER_TEMP/Apps/.Steady-old.app" && test ! -e "$RUNNER_TEMP/Apps/.Steady-update.app"
+          codesign --verify --deep --strict "$APP" && echo "the swapped-in app is complete and signed"
+      - uses: actions/upload-artifact@v4
+        with: { name: "mac-${{ matrix.arch }}", path: "dist/Steady-Mac-*.dmg", if-no-files-found: error }
+
   publish:
-    needs: [build, verify]
+    needs: [build, verify, mac]
     if: ${{ github.event.inputs.publish == 'yes' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { name: release-files, path: rel }
+      - uses: actions/download-artifact@v4
+        with: { pattern: "mac-*", path: rel, merge-multiple: true }
+      - name: Add the Mac apps to the update file and checksums
+        run: |
+          python3 tools/add_mac_to_release.py rel
+          cd rel && ls -la && sha256sum -c *-Checksums.txt
       - name: Publish the release (marked Latest)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -169,7 +242,9 @@ jobs:
           REPLACE: ${{ github.event.inputs.replace }}
         run: |
           tag="v$VER"
-          test -f rel/Steady-Setup.exe || { echo "::error::rel/Steady-Setup.exe is missing"; exit 1; }
+          for f in Steady-Setup.exe Steady-Mac-Apple-Silicon.dmg Steady-Mac-Intel.dmg; do
+            test -f "rel/$f" || { echo "::error::rel/$f is missing"; exit 1; }
+          done
           if gh release view "$tag" > /dev/null 2>&1; then
             if [ "$REPLACE" = "yes" ]; then
               echo "replacing the existing $tag"
@@ -184,13 +259,16 @@ jobs:
           gh release create "$tag" rel/* --title "Steady $label" --latest --target "$GITHUB_SHA" \
             --notes-file "$(ls rel/*Release-Notes.md | head -1)"
           gh release view "$tag"
-      - name: Check the permanent download link
+      - name: Check the permanent download links (Windows and both Macs)
         run: |
-          url="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/Steady-Setup.exe"
-          for i in 1 2 3 4 5 6; do
-            code=$(curl -s -o /dev/null -w "%{http_code}" -L -r 0-1023 "$url")
-            echo "$url -> $code"
-            if [ "$code" = "200" ] || [ "$code" = "206" ]; then exit 0; fi
-            sleep 10
+          for f in Steady-Setup.exe Steady-Mac-Apple-Silicon.dmg Steady-Mac-Intel.dmg; do
+            url="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/$f"
+            ok=""
+            for i in 1 2 3 4 5 6; do
+              code=$(curl -s -o /dev/null -w "%{http_code}" -L -r 0-1023 "$url")
+              echo "$url -> $code"
+              if [ "$code" = "200" ] || [ "$code" = "206" ]; then ok=1; break; fi
+              sleep 10
+            done
+            [ -n "$ok" ] || { echo "::error::$f does not download yet"; exit 1; }
           done
-          echo "::error::the permanent link does not download yet"; exit 1

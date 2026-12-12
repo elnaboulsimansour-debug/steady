@@ -235,8 +235,11 @@ def main():
             pump(app, 0.3)
             s.close()
     i18n.load("en")
-    check(not os.path.exists(os.path.join(ROOT, "installer", "build_mac.sh")), "Mac scripts still there")
-    ok.append("WINDOWS: Music and Templates open in English and Arabic; the Mac build files are gone")
+    # Mac is back (owner, 2026-12-12): the Mac build and its release job must be there
+    check(os.path.exists(os.path.join(ROOT, "installer", "build_mac.sh")), "Mac build script missing")
+    check("build_mac.sh" in open(os.path.join(ROOT, ".github", "workflows", "release.yml"), encoding="utf-8").read(),
+          "the release does not build the Mac apps")
+    ok.append("WINDOWS: Music and Templates open in English and Arabic; MAC: the build script and release job are there")
     w.shutdown()
     for line in ok:
         print("ok  ", line)

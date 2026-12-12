@@ -173,6 +173,11 @@ class UpdateBar(QWidget):
                 path = U.download(item, self._prog.emit)
                 if kind == "app":
                     U.install_app(path, info["version"])
+                elif kind == "mac" and U.can_replace_mac():
+                    try:                                 # copy the new app next to this one; swapped when Steady closes
+                        info["mac_new"] = U.prepare_mac(path)
+                    except Exception:                    # noqa - falls back to "drag it into Applications"
+                        info["mac_new"] = None
                 self._done.emit(path, "")
             except Exception as e:                       # noqa
                 self._done.emit("", str(e))
@@ -211,6 +216,15 @@ class UpdateBar(QWidget):
                 self.b_go.clicked.connect(lambda: self._run_setup(path))
                 return
             self._run_setup(path)
+        elif kind == "mac" and self.info.get("mac_new"):
+            new = self.info["mac_new"]                               # like the Windows Setup: Steady closes and reopens
+            if self.auto:
+                self.text.setText(name + " " + i18n.t("is downloaded. Install it now? Steady closes and opens again."))
+                self.b_go.setText(i18n.t("Install now"))
+                self.b_go.clicked.disconnect()
+                self.b_go.clicked.connect(lambda: self._swap_mac(new, path))
+                return
+            self._swap_mac(new, path)
         else:
             self.text.setText(i18n.t("Downloaded. Drag the new Steady into Applications."))
             U.reveal(path)
@@ -243,6 +257,21 @@ class UpdateBar(QWidget):
     def _run_setup(self, path):
         self.text.setText(i18n.t("Installing - Steady closes and opens again by itself..."))
         QTimer.singleShot(900, lambda: (U.run_setup(path), self._quit()))
+
+    def _swap_mac(self, new, dmg):
+        self.text.setText(i18n.t("Installing - Steady closes and opens again by itself..."))
+        try:
+            if hasattr(self.win, "autosave"):
+                self.win.autosave()
+        except Exception:                                # noqa
+            pass
+        try:
+            U.swap_mac(new)
+        except Exception:                                # noqa - could not start the swap: the old way still works
+            self.text.setText(i18n.t("Downloaded. Drag the new Steady into Applications."))
+            U.reveal(dmg)
+            return
+        QTimer.singleShot(900, self._quit)
 
     def _quit(self):
         from PySide6.QtWidgets import QApplication

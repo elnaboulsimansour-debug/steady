@@ -1,0 +1,58 @@
+name: macOS app test
+# Builds Steady.app for Apple Silicon and Intel exactly like the release does, starts the self-test and the export
+# check with the bundled Python, and keeps the two .dmg files as artifacts. Publishes nothing.
+on: [workflow_dispatch]
+jobs:
+  mac:
+    runs-on: macos-14
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Build Steady.app and the .dmg
+        run: |
+          pip install -q pillow onnx
+          ARCH=${{ matrix.arch }} bash installer/build_mac.sh "$RUNNER_TEMP/mac"
+      - name: Self-test and export check with the bundled Python
+        env: { QT_QPA_PLATFORM: offscreen }
+        run: |
+          APP="$RUNNER_TEMP/mac/${{ matrix.arch }}/build/Steady.app"
+          PY="$APP/Contents/Resources/runtime/bin/python3"
+          RUN=""
+          if [ "${{ matrix.arch }}" = "x86_64" ]; then
+            if arch -x86_64 /usr/bin/true 2>/dev/null; then RUN="arch -x86_64"; else
+              echo "::warning::Rosetta is not available on this runner: the Intel app was built but not started"; exit 0; fi
+          fi
+          $RUN "$PY" "$APP/Contents/Resources/app/run.py" --selftest
+          $RUN "$PY" "$APP/Contents/Resources/app/tools/verify_install.py"
+      - name: Self-update on a real Mac (copy the new app out of the .dmg, swap it in when Steady closes)
+        if: matrix.arch == 'arm64'
+        run: |
+          mkdir -p "$RUNNER_TEMP/Apps"
+          cp -R "$RUNNER_TEMP/mac/arm64/build/Steady.app" "$RUNNER_TEMP/Apps/"
+          APP="$RUNNER_TEMP/Apps/Steady.app"
+          echo old > "$APP/marker.txt"
+          sleep 60 & W=$!
+          "$APP/Contents/Resources/runtime/bin/python3" - "$(ls dist/Steady-Mac-*.dmg)" "$APP" "$W" <<'PY'
+          import sys
+          sys.path.insert(0, sys.argv[2] + "/Contents/Resources/app")
+          from steady import updater as U
+          assert U.can_replace_mac(sys.argv[2]), "the test app should be replaceable"
+          new = U.prepare_mac(sys.argv[1], app=sys.argv[2])
+          U.swap_mac(new, app=sys.argv[2], pid=int(sys.argv[3]), reopen=False)
+          print("new app ready:", new)
+          PY
+          test -f "$APP/marker.txt" || { echo "::error::swapped before Steady closed"; exit 1; }
+          kill $W; wait $W 2>/dev/null || true; sleep 10
+          test ! -f "$APP/marker.txt" || { echo "::error::the new app was not swapped in"; exit 1; }
+          test -x "$APP/Contents/MacOS/Steady"
+          test ! -e "$RUNNER_TEMP/Apps/.Steady-old.app" && test ! -e "$RUNNER_TEMP/Apps/.Steady-update.app"
+          codesign --verify --deep --strict "$APP" && echo "the swapped-in app is complete and signed"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "steady-mac-${{ matrix.arch }}", path: "dist/Steady-Mac-*.dmg", if-no-files-found: warn }

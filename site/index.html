@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Steady</title>
-<meta name="description" content="Edit video, photos and sound on your own computer. Nothing is uploaded. Free, for Windows.">
+<meta name="description" content="Edit video, photos and sound on your own computer. Nothing is uploaded. Free, for Windows and Mac.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23121316'/%3E%3Ccircle cx='8' cy='8' r='3.2' fill='%233fcb82'/%3E%3C/svg%3E">
 <style>
 @font-face { font-family: "Space Mono"; src: url("SpaceMono-Regular.ttf") format("truetype"); font-weight: 400; font-display: swap; }
@@ -39,6 +39,12 @@ h1 { font-weight: 600; font-size: clamp(26px, 4.2vw, 44px); line-height: 1.15; l
 .dl:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
 .dl svg { width: 20px; height: 20px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .meta { font: 400 13px/1.5 var(--mono); color: var(--muted); }
+.mac { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+.dl2 { display: inline-flex; align-items: center; gap: 8px; border: 1.5px solid var(--green); color: var(--text);
+  text-decoration: none; border-radius: 999px; padding: 9px 16px; font: 700 13px/1 var(--mono); }
+.dl2:hover { background: var(--panel); }
+.dl2:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+.mac .meta { margin-left: 4px; }
 .notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; margin-top: 34px; max-width: 860px; }
 .note { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
 .note b { display: block; font: 700 12px/1.4 var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
@@ -71,9 +77,17 @@ footer a { color: var(--muted); }
     </a>
     <span class="meta" id="dl-meta">Free · Windows 10 and 11</span>
   </div>
+  <div class="mac" id="mac">
+    <span class="meta">Mac:</span>
+    <a class="dl2" id="dl-mac-arm" href="https://github.com/elnaboulsimansour-debug/steady/releases/latest/download/Steady-Mac-Apple-Silicon.dmg">Apple Silicon (M1 and newer)</a>
+    <a class="dl2" id="dl-mac-intel" href="https://github.com/elnaboulsimansour-debug/steady/releases/latest/download/Steady-Mac-Intel.dmg">Intel Mac</a>
+    <span class="meta">macOS 14 or newer · Apple menu &gt; About This Mac shows which one you have</span>
+  </div>
   <div class="notes">
     <div class="note"><b>Windows may warn you</b>
       <p>Until the installer is signed, Windows SmartScreen shows a warning. That's expected. Click <em>More info</em>, then <em>Run anyway</em>.</p></div>
+    <div class="note"><b>On a Mac, the first time</b>
+      <p>Drag Steady into Applications and open it. macOS says it can't check the app: click <em>Done</em>, then open <em>System Settings &gt; Privacy &amp; Security</em> and click <em>Open Anyway</em>. After that it opens like any app.</p></div>
     <div class="note"><b>Your files stay yours</b>
       <p>Steady works offline and never sends anything about you. It only goes online to check for updates, to send a problem report you write, and to download an AI tool the first time you use it.</p></div>
   </div>
@@ -91,7 +105,7 @@ footer a { color: var(--muted); }
   </div>
 </main>
 <footer>
-  <span>Steady</span><span>Free</span><span>Windows 10 and 11</span>
+  <span>Steady</span><span>Free</span><span>Windows 10 and 11</span><span>macOS 14 or newer</span>
   <a href="https://github.com/elnaboulsimansour-debug/steady/releases">All versions</a>
   <a href="https://github.com/elnaboulsimansour-debug/steady">Source</a>
 </footer>
@@ -100,7 +114,8 @@ footer a { color: var(--muted); }
 // version and size, and falls back to the newest release that has an installer if the latest one has none.
 (function () {
   var repo = "elnaboulsimansour-debug/steady";
-  fetch("https://api.github.com/repos/" + repo + "/releases?per_page=30", { headers: { Accept: "application/vnd.github+json" } })
+  var isMac = /Macintosh|Mac OS X/.test(navigator.userAgent) && !/iPhone|iPad/.test(navigator.userAgent);
+  if (!isMac) fetch("https://api.github.com/repos/" + repo + "/releases?per_page=30", { headers: { Accept: "application/vnd.github+json" } })
     .then(function (r) { return r.ok ? r.json() : []; })
     .then(function (rels) {
       for (var i = 0; i < rels.length; i++) {
@@ -118,6 +133,17 @@ footer a { color: var(--muted); }
       }
     })
     .catch(function () {});
+  // On a Mac, the Mac downloads come first (a browser can't tell Apple Silicon from Intel, so both stay visible)
+  if (isMac) {
+    var dl = document.getElementById("dl"), arm = document.getElementById("dl-mac-arm");
+    dl.href = arm.href;
+    document.getElementById("dl-text").textContent = "Download for Mac (Apple Silicon)";
+    document.getElementById("dl-meta").textContent = "Free · M1 and newer · macOS 14 or newer";
+    arm.textContent = "Windows";
+    arm.href = "https://github.com/elnaboulsimansour-debug/steady/releases/latest/download/Steady-Setup.exe";
+    arm.id = "dl-win";
+    document.querySelector("#mac .meta").textContent = "Other downloads:";
+  }
 })();
 </script>
 </body>

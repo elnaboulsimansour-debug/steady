@@ -28,7 +28,8 @@ update checks (GitHub), problem reports (Discord webhook) and first-use model do
   ignored by `run.py` and `updater.check` even though its number looks higher. Raise EPOCH only on another restart;
   `make_release.py` writes it into `steady-update.json`.
 - Audience: creators who find DaVinci Resolve / Premiere too hard. The promise: **10x easier**, beautiful, offline.
-- Status: public beta, Windows only. macOS build scripts exist in `installer/` but are parked.
+- Status: public beta, Windows and macOS (Mac back on 2026-12-12, owner's decision). `installer/build_mac.sh` builds
+  Steady.app (.dmg) for Apple Silicon and Intel; the release workflow's `mac` job builds, signs ad hoc and self-tests them.
 
 ### Identity - never break these
 - Colours: **green, white and black**. Two themes: **Dark** (default; graphite + signal green) and **Light** (paper
@@ -115,7 +116,7 @@ Top level
 - `.github/workflows/`: `release-verify.yml` (runs on every published release: fresh Windows VM, downloads the Setup,
   checks checksums, installs silently, checks versions, exports and reopens an MP4 with sound, a photo and a WAV),
   `setup-test.yml` (manual: builds the payload + Setup on Windows and tests it), `windows-test.yml` (manual),
-  `build.yml` (manual PyInstaller build). (The Mac build scripts were removed on 2026-12-07: Mac is dropped.)
+  `build.yml` (manual PyInstaller build). (Mac: `mac-test.yml` builds both Mac apps and self-tests them without releasing.)
 
 `steady/` - by area
 - **Window & navigation:** `app.py` (main window `Main`, mixes in `StudioMixin`, `PhotoMode`, `GradePanel`,
@@ -305,7 +306,7 @@ Releasing a new version (details in `RELEASING.md`) - only after the owner says 
   Whisper model download and a real transcription, sending to the real Discord channel, video background removal
   speed on ordinary laptops (2.5 s per key frame on a 2-core test machine).
 - Steady for phones was built (2026-12-06) and deleted on the owner's request (2026-12-07). Not wanted for now.
-- Not built yet: voice-over recording on Windows, code signing. macOS is dropped (owner's decision, 2026-12-06).
+- Not built yet: voice-over recording on Windows, code signing. macOS notarization (needs a paid Apple Developer ID).
 - Ideas the owner liked come from him first - ask before removing any "Only in Steady" feature.
 
 ---------------------------------------------------------------------------------------------------------------------

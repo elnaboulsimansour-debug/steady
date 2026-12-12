@@ -166,7 +166,8 @@ def check(repo, timeout=10, beta=True):
     roles = (man or {}).get("assets", {})                      # which file is which (1.0 Beta and later)
     app_zip = asset(roles.get("app", "")) or asset(f"Steady-app-{ver}.zip")
     setup = asset(roles.get("setup", "")) or asset(f"Steady-{ver}-Setup.exe")
-    mac = asset(f"Steady-{ver}-mac-{'arm64' if _arm() else 'intel'}.zip")
+    mac = (asset(roles.get("mac-arm64" if _arm() else "mac-intel", ""))           # the .dmg for this Mac (1.0 Beta and later)
+           or asset(f"Steady-{ver}-mac-{'arm64' if _arm() else 'intel'}.zip"))
     return dict(version=ver, notes=(man or {}).get("notes") or rel.get("body") or "", page=rel.get("html_url", ""),
                 requires=(man or {}).get("requires", []), app=app_zip, setup=setup, mac=mac,
                 published=rel.get("published_at", ""))
@@ -326,9 +327,91 @@ def run_setup(path):
     subprocess.Popen([path, "/S", "/RELAUNCH"], creationflags=flags, close_fds=True)
 
 
+def mac_bundle():
+    """The Steady.app this copy of Steady runs from, or None (not a Mac app)."""
+    p = os.path.realpath(sys.executable)
+    i = p.find(".app/Contents/")
+    if i < 0:
+        return None
+    app = p[:i + 4]
+    return app if os.path.isfile(os.path.join(app, "Contents", "Info.plist")) else None
+
+
+def can_replace_mac(app=None):
+    """Mac: True when Steady may swap its own app for a new one: it runs from a folder the user can write to
+    (Applications, normally), not from the opened .dmg or from a read-only quarantine copy."""
+    app = app or (mac_bundle() if sys.platform == "darwin" else None)
+    if not app or app.startswith("/Volumes/") or "/AppTranslocation/" in app:
+        return False
+    return os.access(os.path.dirname(app), os.W_OK) and os.access(app, os.W_OK)
+
+
+def prepare_mac(dmg, app=None):
+    """Mac: copies the new Steady.app out of the downloaded (already checked) .dmg into a hidden folder next to this
+    one. Nothing is replaced yet; on any error the old app is untouched and this raises."""
+    app = app or mac_bundle()
+    if not app or not app.endswith(".app"):
+        raise RuntimeError("not a Mac app")
+    new = os.path.join(os.path.dirname(app), ".Steady-update.app")
+    if os.path.lexists(new):
+        shutil.rmtree(new, ignore_errors=True)
+    mnt = tempfile.mkdtemp(prefix="steady-dmg-")
+    subprocess.run(["hdiutil", "attach", "-nobrowse", "-readonly", "-noautoopen", "-mountpoint", mnt, dmg],
+                   check=True, capture_output=True, timeout=600)
+    try:
+        src = os.path.join(mnt, "Steady.app")
+        if not os.path.isfile(os.path.join(src, "Contents", "Info.plist")):
+            raise RuntimeError("the download has no Steady.app")
+        subprocess.run(["ditto", src, new], check=True, capture_output=True, timeout=1800)
+    except Exception:
+        shutil.rmtree(new, ignore_errors=True)
+        raise
+    finally:
+        subprocess.run(["hdiutil", "detach", mnt, "-force"], capture_output=True, timeout=120)
+        try:
+            os.rmdir(mnt)
+        except OSError:
+            pass
+    subprocess.run(["xattr", "-dr", "com.apple.quarantine", new], capture_output=True, timeout=300)
+    if not os.path.isfile(os.path.join(new, "Contents", "MacOS", "Steady")):
+        shutil.rmtree(new, ignore_errors=True)
+        raise RuntimeError("the new app is incomplete")
+    return new
+
+
+def swap_mac(new, app=None, pid=None, reopen=True):
+    """Mac: starts a small helper that waits for this Steady to close, puts the new app where the old one was
+    (the old one is put back if the move fails), deletes the old one and opens the new one. Call, then quit."""
+    import shlex
+    app = app or mac_bundle()
+    pid = int(pid or os.getpid())
+    if not app or not app.endswith(".app") or not new.endswith(".app"):
+        raise RuntimeError("not a Mac app")
+    old = os.path.join(os.path.dirname(app), ".Steady-old.app")
+    a, n, o = shlex.quote(app), shlex.quote(new), shlex.quote(old)
+    script = (
+        "#!/bin/bash\n"
+        "# Steady update: wait for Steady to close, swap in the new app, open it\n"
+        f"while kill -0 {pid} 2>/dev/null; do sleep 0.5; done\n"
+        f"rm -rf {o}\n"
+        f"if mv -f {a} {o}; then\n"
+        f"  if mv -f {n} {a}; then rm -rf {o}; else mv -f {o} {a}; fi\n"
+        "fi\n"
+        + (f"open {a}\n" if reopen else "")
+        + 'rm -f "$0"\n')
+    fd, path = tempfile.mkstemp(prefix="steady-swap-", suffix=".sh")
+    with os.fdopen(fd, "w") as f:
+        f.write(script)
+    os.chmod(path, 0o700)
+    subprocess.Popen(["/bin/bash", path], start_new_session=True, close_fds=True,
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return path
+
+
 def reveal(path):
     if sys.platform == "darwin":
-        subprocess.Popen(["open", "-R", path])
+        # a .dmg is opened (macOS shows its window with Steady and Applications); anything else is shown in Finder
+        subprocess.Popen(["open", path] if path.lower().endswith(".dmg") else ["open", "-R", path])
     elif sys.platform == "win32":
         subprocess.Popen(["explorer", "/select,", os.path.normpath(path)])
 
