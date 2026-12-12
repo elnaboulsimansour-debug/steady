@@ -15,9 +15,13 @@ WORK="${1:-$HOME/steady-mac}/$ARCH"
 mkdir -p "$WORK" && cd "$WORK"
 if [ "$ARCH" = "arm64" ]; then
   TRIPLE=aarch64-apple-darwin; NAME=Apple-Silicon; WHO="Macs with Apple Silicon (M1, M2, M3, M4 and newer)"
+  OPENCV="opencv-contrib-python"
   PLATS="macosx_11_0_arm64 macosx_12_0_arm64 macosx_13_0_arm64 macosx_14_0_arm64 macosx_11_0_universal2 macosx_10_9_universal2 macosx_10_15_universal2"
 else
   TRIPLE=x86_64-apple-darwin; NAME=Intel; WHO="Macs with an Intel processor"
+  # OpenCV 5's Intel-Mac wheel has no FFmpeg inside, so it can't open videos (found by the Intel runner's self-test,
+  # 2026-12-12). 4.12.0.88 is the newest Intel wheel that has it; all of Steady's tests pass with it.
+  OPENCV="opencv-contrib-python==4.12.0.88"
   PLATS="macosx_10_9_x86_64 macosx_10_15_x86_64 macosx_11_0_x86_64 macosx_12_0_x86_64 macosx_13_0_x86_64 macosx_14_0_x86_64 macosx_10_9_universal2 macosx_11_0_universal2 macosx_10_15_universal2"
 fi
 PF=""; for p in $PLATS; do PF="$PF --platform $p"; done
@@ -30,7 +34,7 @@ PBS="https://github.com/astral-sh/python-build-standalone/releases/download/2024
 # the same packages as the Windows Setup (onnxruntime instead of onnxruntime-directml; it brings Core ML on Macs)
 if [ ! -f wheels/.done ]; then
   rm -rf "${WORK:?}/wheels"
-  python3 -m pip download -q --dest wheels $PIPARGS opencv-contrib-python numpy scipy pyyaml PySide6-Essentials \
+  python3 -m pip download -q --dest wheels $PIPARGS "$OPENCV" numpy scipy pyyaml PySide6-Essentials \
     imageio-ffmpeg onnxruntime faster-whisper sounddevice
   touch wheels/.done
 fi
@@ -44,6 +48,8 @@ tar xzf py.tar.gz -C "$R" && mv "$R/python" "$R/runtime"
 PYL="$R/runtime/lib"
 SP="$PYL/python3.12/site-packages"
 python3 -m pip install -q --no-deps --no-index --target "$SP" $PIPARGS wheels/*.whl
+# Steady reads and writes video through OpenCV's FFmpeg: refuse to build an app whose OpenCV has none
+ls "$SP/cv2/.dylibs/" | grep -q "^libavcodec" || { echo "ERROR: this OpenCV for $ARCH has no FFmpeg (videos won't open)"; exit 1; }
 
 # trim what Steady never uses (the same list as Windows: tests, Tk, headers, Qt Quick/QML/Designer and their tools)
 python3 - "$R" <<'PY'
