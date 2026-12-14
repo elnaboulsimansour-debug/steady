@@ -1,6 +1,8 @@
 """Steady self-test: checks THIS computer end to end and writes selftest_report.txt (send it to me if anything fails).
    python tools/selftest.py            (or double-click Steady-SelfTest.bat)"""
-import importlib, os, platform, subprocess, sys, tempfile, time, traceback
+import faulthandler, importlib, os, platform, subprocess, sys, tempfile, time, traceback
+
+faulthandler.enable(all_threads=True)       # a native crash prints where it happened
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)

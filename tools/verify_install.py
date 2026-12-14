@@ -8,12 +8,15 @@ in the real app (window hidden):
   2. opens the photo, saves it through the photo pipeline and reopens the result;
   3. opens the WAV in the Audio studio, applies a fade, exports a WAV and reopens it.
 Prints one line per check and ends with VERIFY PASS (exit code 0) or VERIFY FAIL (exit code 1)."""
+import faulthandler
 import os
 import subprocess
 import sys
 import tempfile
 import time
 import traceback
+
+faulthandler.enable(all_threads=True)       # a native crash (segfault) prints where every thread was, not just "139"
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -123,6 +126,7 @@ def main():
     check("the saved photo reopens", w.is_photo() and getattr(w.cl.take, "photo", "") == out_jpg)
 
     # 3. WAV -> Audio studio -> export -> reopen
+    print("..    opening the WAV in the Audio studio", flush=True)
     out_wav = os.path.join(tmp, "sound exported.wav")
     w.open_paths([wav], "home")
     pump(app, 2.0)
