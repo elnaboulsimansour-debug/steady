@@ -8,10 +8,12 @@ place. Used by titles.draw_text_item for the preview and the export alike."""
 import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen, QTextLayout, QTextOption
+from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen, QTextLayout, QTextOption
 
-STYLES = ["", "highlight", "box", "pop", "one", "build", "bounce"]
-LABELS = ["Plain", "Highlight", "Box", "Pop", "One word", "Word by word", "Bounce"]
+STYLES = ["", "highlight", "box", "pop", "one", "build", "bounce", "big"]
+LABELS = ["Plain", "Highlight", "Box", "Pop", "One word", "Word by word", "Bounce", "Big word"]
+# "Big word": gradient pairs the big word cycles through, chunk by chunk (purple-pink, lime-yellow, teal-lime, white)
+BIG_GRADIENTS = [("#a855f7", "#ec4899"), ("#d9f99d", "#facc15"), ("#5eead4", "#a3e635"), ("#ffffff", "#cbd5e1")]
 ACCENT = "#3fcb82"
 
 
@@ -108,6 +110,10 @@ def draw(p: QPainter, it, rect: QRectF, t: float, lay):
         _ink(p, _path(txt, f2, -fm.horizontalAdvance(txt) / 2, fm.ascent() / 2 - fm.descent() / 2), accent, f2.pixelSize(), alpha)
         p.restore()
         return
+    if style == "big":
+        _draw_big(p, it, rect, lay, local, alpha, now)
+        p.restore()
+        return
     _decorate(p, it, lay, alpha)
     lines = lay.lines
     starts, pos = [], 0
@@ -167,6 +173,85 @@ def draw(p: QPainter, it, rect: QRectF, t: float, lay):
             else:
                 _ink(p, path, fill, px, a, outline=not (style == "box" and state == "now"))
     p.restore()
+
+
+def _clean(w):
+    return "".join(ch for ch in w if ch.isalnum())
+
+
+def _draw_big(p, it, rect, lay, local, alpha, now):
+    """"Big word": the caption is shown in chunks of up to three words. In each chunk the longest word is the big one
+    - set about twice the size in a two-colour gradient that changes every chunk - and the small words sit above
+    and below it, appearing as they are spoken. The look of the trending talking-head edits."""
+    from PySide6.QtGui import QFontMetricsF, QLinearGradient
+    words = it.words
+    if now is None or not words:
+        return
+    c0 = (now // 3) * 3
+    chunk = list(range(c0, min(len(words), c0 + 3)))
+    key = max(chunk, key=lambda k: (len(_clean(words[k][0])), -k))
+    accent = getattr(it, "kcolor", "") or ""
+    if accent:
+        ca = QColor(accent)
+        g0, g1 = ca.name(), ca.lighter(150).name()
+    else:
+        g0, g1 = BIG_GRADIENTS[(c0 // 3) % len(BIG_GRADIENTS)]
+    px = lay.px
+    fs, fb = type(lay.f)(lay.f), type(lay.f)(lay.f)
+    fs.setPixelSize(max(4, int(px * 0.82)))
+    fb.setPixelSize(max(4, int(px * 1.95)))
+    fb.setWeight(QFont.Weight.Black)
+    fms, fmb = QFontMetricsF(fs), QFontMetricsF(fb)
+    big_w = fmb.horizontalAdvance(words[key][0])
+    if big_w > rect.width() * 0.9:                     # long word: shrink it to fit the frame
+        fb.setPixelSize(max(4, int(fb.pixelSize() * rect.width() * 0.9 / big_w)))
+        fmb = QFontMetricsF(fb)
+    shown = [k for k in chunk if k <= now]
+    above = " ".join(words[k][0] for k in shown if k < key)
+    below = " ".join(words[k][0] for k in shown if k > key)
+    cx, cy = lay.cx, lay.cy
+    rows = []                                          # (text, font, metrics, is_big, first word index)
+    if above:
+        rows.append((above, fs, fms, False, min(k for k in shown if k < key)))
+    if key in shown:
+        rows.append((words[key][0], fb, fmb, True, key))
+    if below:
+        rows.append((below, fs, fms, False, min(k for k in shown if k > key)))
+    if not rows:
+        return
+    heights = [m.ascent() * (0.92 if big else 1.05) + m.descent() * 0.3 for _t, _f, m, big, _k in rows]
+    y = cy - sum(heights) / 2
+    for (txt, f, m, big, k0), hgt in zip(rows, heights):
+        base = y + m.ascent() * (0.92 if big else 1.0)
+        tw = m.horizontalAdvance(txt)
+        path = _path(txt, f, cx - tw / 2, base)
+        appear = max(0.0, local - words[k0][1])
+        if big:
+            sc = 0.7 + 0.3 * _back(appear / 0.18)
+            br = path.boundingRect()
+            grad = QLinearGradient(br.topLeft(), br.bottomRight())
+            grad.setColorAt(0.0, QColor(g0))
+            grad.setColorAt(1.0, QColor(g1))
+            p.save()
+            p.translate(cx, base - m.ascent() / 2)
+            p.scale(sc, sc)
+            p.translate(-cx, -(base - m.ascent() / 2))
+            p.setPen(QPen(QColor(0, 0, 0, int(150 * alpha)), max(1.0, f.pixelSize() * 0.05), Qt.SolidLine,
+                          Qt.RoundCap, Qt.RoundJoin))
+            p.setBrush(Qt.NoBrush)
+            p.drawPath(path)
+            p.setPen(Qt.NoPen)
+            p.setOpacity(alpha)
+            p.setBrush(grad)
+            p.drawPath(path)
+            p.restore()
+        else:
+            a = alpha * min(1.0, appear / 0.1 + 0.15)
+            p.save()
+            p.translate(0, (1 - min(1.0, appear / 0.12)) * px * 0.15)
+            _ink(p, path, it.color or "#ffffff", f.pixelSize(), a)
+            p.restore()
+        y += hgt
 
 
 def attach_words(text, words, start):

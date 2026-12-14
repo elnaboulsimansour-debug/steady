@@ -97,7 +97,7 @@ def main():
     assert np.abs(a2 - a1).mean() > 2, "a dragged colour slider did not reach the preview"
     w.rail_picked("fx")
     pump(app, 0.5)
-    w.fx_sliders["vhs"].setValue(80)
+    w.fx_panel.add("vhs")          # effects are layers added from tiles now (fx_browser.py)
     a3 = frame()
     assert np.abs(a3 - a2).mean() > 1, "an effect did not reach the preview"
     ok.append("VIDEO: a clicked look, a dragged slider and an effect all change the preview")

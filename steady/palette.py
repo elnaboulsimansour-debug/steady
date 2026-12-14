@@ -119,11 +119,12 @@ def build(w):
             if w.is_photo():
                 from .photo_panel import TABS
                 w.photo_p.show_tab(TABS.index("FX"))
+                if key in w.photo_p.fx_panel.tiles:
+                    w.photo_p.fx_panel.add(key)
             else:
                 w.rail_picked("fx")
-                sl = w.fx_sliders.get(key)
-                if sl is not None and sl.value() == 0 and key != "grain_size":
-                    sl.setValue(40)
+                if key in w.fx_panel.tiles:
+                    w.fx_panel.add(key)
         add(f"Effect: {label}", "Effects", go_fx, grp, ok=(video if vid else lambda: True))
     from .join import TRANS_LABELS
     for i, lab in enumerate(TRANS_LABELS):

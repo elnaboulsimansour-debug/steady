@@ -420,23 +420,9 @@ class PhotoPanel(QWidget):
         self._add(g, 0, "Bokeh", 0, 100, 0, "How strongly the background is defocused.", "f_bg_blur")
         v.addLayout(g)
         v.addWidget(hairline())
-        from . import fx as _FX
-        groups = {}
-        for key, label, grp, vid, tip in _FX.EFFECTS:
-            if vid or key in ("grain", "grain_size"):
-                continue
-            groups.setdefault(grp, []).append((key, label, tip))
-        for grp, items in groups.items():
-            v.addWidget(self._cap(grp, {"Film": "Halation and dust, like a real print.", "Light": "Glow, diffusion and light leaks.",
-                                        "Lens": "Vintage lens fringing, cinema bars and zoom blur.",
-                                        "Retro": "Tape, glitch and two-colour looks.",
-                                        "Glow": "Lightroom-style glows: star filter, anamorphic streaks, lens flare, god rays, Orton and glamour.",
-                                        "Detail": "Snapseed-style HDR scape, drama and tonal contrast.",
-                                        "Style": "Edge glow, day for night and bleach bypass."}.get(grp)))
-            g = _grid()
-            for i, (key, label, tip) in enumerate(items):
-                self._add(g, i, label, 0, 100, 0, tip, "x_" + key)
-            v.addLayout(g)
+        from .fx_browser import FxPanel
+        self.fx_panel = FxPanel(_PhotoFxProxy(self), photo=True)      # tiles + effect layers (fx_browser.py)
+        v.addWidget(self.fx_panel)
         v.addWidget(hairline())
         v.addWidget(self._cap("Classic", "Effects, not grades: grain, glow, HDR and Drama."))
         g = _grid()
@@ -675,6 +661,14 @@ class PhotoPanel(QWidget):
             h.addWidget(InfoButton(text, tip))
         return w
 
+    # ---- effect layers (fx_browser.FxPanel). The window sets fx_host (see photo_mode._photo_fx_host).
+    fx_host = None
+
+    def reload_fx_boxes(self):
+        if hasattr(self, "fx_panel"):
+            self.fx_panel.reload()
+            self.fx_panel.refresh_tiles()
+
     def _add(self, grid, i, label, lo, hi, dv, tip, key):
         sl, val = _slider_row(grid, i, label, lo, hi, dv, tip, self._on_change, key)
         self.sliders[key], self.vals[key] = sl, val
@@ -738,3 +732,18 @@ class PhotoPanel(QWidget):
     def set_value(self, key, v):
         self.sliders[key].setValue(int(v), emit=False)
         self.vals[key].setText(str(int(v)))
+
+
+class _PhotoFxProxy:
+    """Forwards the Effects panel's questions to the window's photo host once it is set (photo_mode)."""
+
+    def __init__(self, panel):
+        self.panel = panel
+
+    def __getattr__(self, name):
+        host = self.panel.fx_host
+        if host is None:
+            return {"get_layers": lambda: [], "set_layers": lambda _l: None, "frame": lambda: None,
+                    "time_now": lambda: 0.0, "duration": lambda: None, "show_handle": lambda _h: None,
+                    "person_ready": lambda: False, "find_person": lambda: None}[name]
+        return getattr(host, name)

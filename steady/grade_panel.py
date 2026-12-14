@@ -1,6 +1,6 @@
 """Inspector section for colour grading and masking (built by app.py, kept apart so app.py stays readable)."""
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QWidget
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton, QSizePolicy, QWidget
 
 from . import theme as T
 from .dots import DotLabel
@@ -9,6 +9,7 @@ from . import looks as LOOKS
 from .grade import MASK_FX, PRESET_NAMES, Grade, Mask
 from .lookbrowser import LookBrowser
 from .widgets import FitButton, InfoButton, Segmented, TickSlider, Toggle, row_label
+from . import i18n
 
 # (attribute, label, min, max, default, tooltip)
 SLIDERS = [
@@ -219,65 +220,140 @@ class GradePanel:
 
     # ------------------------------------------------------------- effects
     def _fx_widgets(self, section, row):
-        """The Effects section: film, light, lens and retro effects, each one slider."""
-        self.fx_sliders, self.fx_vals = {}, {}
-        out = [section("Effects", "Creative effects on top of the colour. They add to the effects of the chosen look. "
-                                  "Grain, light leaks, VHS and dust move on every frame, like the real thing.")]
-        group = None
-        grid = None
-        for key, label, grp, _vid, tip in FX.EFFECTS:
-            if grp != group:
-                group = grp
-                cap = QLabel(grp)
-                cap.setObjectName("cap")
-                cap.setFont(T.mono(9, True, 2))
-                grid = QWidget()
-                gl = QGridLayout(grid)
-                gl.setContentsMargins(0, 0, 0, 0)
-                gl.setHorizontalSpacing(10)
-                gl.setVerticalSpacing(7)
-                out += [cap, grid]
-            gl = grid.layout()
-            i = gl.rowCount()
-            lab = row_label(label, T.mono(9, True, 1.4), 118, 160)
-            dv = int(FX.DEFAULTS.get(key, 0))
-            val = DotLabel(str(dv), cell=2.2, min_chars=4)
-            val.live = str(dv)
-            sl = TickSlider(0, 100, dv, ticks=0, major=0, height=22)
-            sl.valueChanged.connect(lambda v, k=key: self._fx_changed(k, v))
-            sl.setToolTip(tip)
-            lab.setToolTip(tip)
-            self.fx_sliders[key], self.fx_vals[key] = sl, val
-            gl.addWidget(lab, i, 0)
-            gl.addWidget(sl, i, 1)
-            gl.addWidget(val, i, 2)
-            gl.setColumnStretch(1, 1)
-        b = QPushButton("CLEAR EFFECTS")
-        b.clicked.connect(self._fx_clear)
-        out.append(b)
+        """The Effects page: preview tiles to add effects, and the clip's effect layers (fx_browser.FxPanel)."""
+        from .fx_browser import FxPanel
+        self.fx_sliders = {}                  # the old one-slider-per-effect list is gone (kept for old callers)
+        self.fx_panel = FxPanel(_VideoFxHost(self), photo=False)
+        out = [section("Effects", "Tap an effect to add it to the clip. Every effect is a layer: change its strength, "
+                                  "press EDIT for its settings, where it shows, when it plays and keyframes. "
+                                  "They add to the effects of the chosen look."),
+               self.fx_panel]
         return out
 
-    def _fx_changed(self, key, v):
-        self.fx_vals[key].setText(str(int(v)))
-        if self._loading or self.cl is None:
+    def _fx_route_moved(self, cx, cy):
+        """The handle on the picture was dragged: True if it belonged to an open effect (not the colour mask)."""
+        if self.is_photo():
+            pnl = getattr(getattr(self, "photo_p", None), "fx_panel", None)
+        else:
+            pnl = getattr(self, "fx_panel", None)
+        return bool(pnl is not None and pnl.route_moved(cx, cy))
+
+    def _fx_show_handle(self, h):
+        """Draw an effect's area or point on the picture (draggable), or put the colour mask back."""
+        if h is None:
+            _g, m = self._cur_grade()
+            self.pv.set_mask(m if m.on else None)
             return
-        d = dict(self.cl.settings.get("fx") or {})
-        d[key] = float(v)
-        self.cl.settings["fx"] = d
+        cx, cy, rx, ry, shape = h
+        self.pv.set_mask(Mask(on=True, shape=shape, cx=cx, cy=cy, rx=rx, ry=ry))
+
+    def _fx_layers(self):
+        if self.cl is None:
+            return []
+        lay = self.cl.settings.get("fx_layers")
+        if isinstance(lay, list):
+            return lay
+        from . import fx_layers as FL
+        return FL.from_fx(self.cl.settings.get("fx"))      # a project from before layers: its sliders become layers
+
+    def _fx_set_layers(self, layers):
+        if self.cl is None:
+            return
+        from . import fx_layers as FL
+        self.cl.settings["fx_layers"] = layers
+        self.cl.settings["fx"] = FL.flat(layers)          # the same effects the old way, for older versions
         self.touch()
 
     def _fx_clear(self):
-        if self.cl is None:
+        if hasattr(self, "fx_panel"):
+            self.fx_panel.clear()
+
+    def _fx_find_person(self):
+        """The person cut-out for 'Only the person / background': the model once, then (video) the clip's mattes
+        once - the same as the Background tool."""
+        from . import bgremove as BG
+        from . import video_bg as VB
+        if not BG.available():
+            if QMessageBox.question(self, i18n.t("Remove the background"),
+                                    i18n.t("The background remover is a one-time download of about 178 MB. "
+                                           "After that it works offline. Download it now?")) != QMessageBox.Yes:
+                return
+            self.start("download", lambda pr, cancel: BG.download(pr, cancel),
+                       i18n.t("Downloading the background remover"), then=self._fx_find_person)
             return
-        self.cl.settings["fx"] = {}
-        self._load_fx_ui()
-        self.touch()
+        if self.is_photo():
+            self.photo_p.changed.emit()
+            self.photo_p.fx_panel.reload()
+            return
+        if self.st is None or VB.have(self.st.path):
+            return
+        st = self.st
+        read = st.read_path
+
+        def job(pr, cancel):
+            VB.analyze(st.path, pr, cancel, n_hint=st.n, read=read)
+
+        def done():
+            self.replan()
+            self.fx_panel.reload()
+        self.start("export", job, i18n.t("Finding the person in every frame"), then=done)
 
     def _load_fx_ui(self):
-        if not hasattr(self, "fx_sliders") or self.cl is None:
-            return
-        d = self.cl.settings.get("fx") or {}
-        for key, sl in self.fx_sliders.items():
-            v = int(d.get(key, FX.DEFAULTS.get(key, 0)))
-            sl.setValue(v, emit=False)
-            self.fx_vals[key].setText(str(v))
+        if hasattr(self, "fx_panel") and self.cl is not None:
+            self.fx_panel.reload()
+            self.fx_panel.refresh_tiles()
+
+
+class _VideoFxHost:
+    """What the Effects panel needs from the window, for a video clip."""
+
+    def __init__(self, w):
+        self.w = w
+
+    def get_layers(self):
+        return self.w._fx_layers()
+
+    def set_layers(self, layers):
+        self.w._fx_set_layers(layers)
+
+    def frame(self):
+        return shown_frame(self.w)
+
+    def time_now(self):
+        w = self.w
+        if getattr(w, "st", None) is None or not hasattr(w, "tl"):
+            return 0.0
+        return max(0.0, w.tl.value() / max(1.0, w.st.fps))
+
+    def duration(self):
+        w = self.w
+        if getattr(w, "st", None) is None or not hasattr(w, "tl"):
+            return None
+        return max(0.1, (getattr(w, "_n_local", 0) or (w.tl.hi + 1)) / max(1.0, w.st.fps))
+
+    def show_handle(self, h):
+        self.w._fx_show_handle(h)
+
+    def person_ready(self):
+        from . import video_bg as VB
+        return bool(getattr(self.w, "st", None) is not None and VB.have(self.w.st.path))
+
+    def find_person(self):
+        self.w._fx_find_person()
+
+
+def shown_frame(w):
+    """The picture on screen as BGR (at most 480 wide), for the effect tiles."""
+    try:
+        pb = getattr(w.pv, "pb", None)
+        if pb is None or pb.isNull():
+            return None
+        img = pb.toImage()
+        if img.width() > 480:
+            img = img.scaledToWidth(480)
+        img = img.convertToFormat(img.Format.Format_RGB888)
+        import numpy as _np
+        a = _np.frombuffer(img.constBits(), _np.uint8).reshape(img.height(), img.bytesPerLine())[:, : img.width() * 3]
+        return a.reshape(img.height(), img.width(), 3)[:, :, ::-1].copy()
+    except Exception:
+        return None

@@ -529,8 +529,8 @@ def build_steps(w):
              demo=lambda k: slide(list(w.g_sliders.values())[0], 0, 35)(k), demo_s=2.6),
         dict(ch="Colour", title="Effects", text="Star filter, anamorphic streaks, lens flare, god rays, HDR scape, Orton glow, real "
              "film grain, halation, VHS, glitch and more. They stack on top of any look.",
-             prepare=rail("fx"), target=lambda: list(w.fx_sliders.values())[:6],
-             demo=lambda k: slide(w.fx_sliders["grain"], 0, 45)(k), demo_s=2.6),
+             prepare=rail("fx"), target=lambda: [b for b, *_ in list(w.fx_panel.tiles.values())[:6]],
+             demo=lambda k: None, demo_s=2.6),
         dict(ch="Colour", title="Grade just one area", text="A mask limits the change - colour, blur, darken, brighten - to an "
              "ellipse, a rectangle or a shape you draw. Drag it in the preview.", prepare=rail("colour"),
              target=lambda: [w.m_on, w.m_shape, w.m_fx]),

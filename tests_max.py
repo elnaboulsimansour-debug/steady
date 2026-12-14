@@ -73,8 +73,9 @@ def fixtures(d):
 
 
 def epoch_checks():
-    """The numbering restarted at Beta 1.0 (epoch 2): an old Beta 1.0 (3) update copy on disk must not start instead
-    of the new install, and an old release on GitHub must not be offered as an update."""
+    """The numbering restarted at Beta 1.0 (epoch 2): an old-numbering update copy on disk must not start instead of
+    the new install even with a higher number, and an old release on GitHub must not be offered as an update. (The
+    numbers are far above the current build so this test keeps working as Steady's own version rises.)"""
     home = tempfile.mkdtemp(prefix="steady_home_")
     apps = os.path.join(home, ".steady", "app")
 
@@ -89,24 +90,24 @@ def epoch_checks():
     env = dict(os.environ, HOME=home, USERPROFILE=home)
     which = lambda: subprocess.run([sys.executable, os.path.join(ROOT, "run.py"), "--which"], capture_output=True, text=True,  # noqa
                                    env=env).stdout.strip()
-    fake("1.0.0-beta.3", "")
-    check(os.path.abspath(which()) == os.path.join(ROOT, "run.py"), "an epoch-1 Beta 1.0 (3) copy would start: " + which())
-    newer = fake("1.0.0-beta.2", "EPOCH = 2\n")
+    fake("1.0.0-beta.100", "")
+    check(os.path.abspath(which()) == os.path.join(ROOT, "run.py"), "an epoch-1 copy with a higher number would start: " + which())
+    newer = fake("1.0.0-beta.99", "EPOCH = 2\n")      # newer than this build, lower than the old copy
     check(os.path.abspath(which()) == newer, "a real newer update (epoch 2) would not start: " + which())
     shutil.rmtree(home, ignore_errors=True)
     from steady import updater as U
-    rels = [dict(tag_name="v1.0.0-beta.3", prerelease=True, assets=[dict(name="steady-update.json", browser_download_url="https://x/old.json")]),
-            dict(tag_name="v1.0.0-beta.2", prerelease=True, assets=[dict(name="steady-update.json", browser_download_url="https://x/new.json")])]
-    mans = {"https://x/old.json": dict(version="1.0.0-beta.3"), "https://x/new.json": dict(version="1.0.0-beta.2", epoch=2)}
+    rels = [dict(tag_name="v1.0.0-beta.100", prerelease=True, assets=[dict(name="steady-update.json", browser_download_url="https://x/old.json")]),
+            dict(tag_name="v1.0.0-beta.99", prerelease=True, assets=[dict(name="steady-update.json", browser_download_url="https://x/new.json")])]
+    mans = {"https://x/old.json": dict(version="1.0.0-beta.100"), "https://x/new.json": dict(version="1.0.0-beta.99", epoch=2)}
     real = U._get
     U._get = lambda url, timeout=10: json.dumps(rels if "/releases" in url else mans[url])
     try:
         info = U.check("o/r")
     finally:
         U._get = real
-    check(info and info["version"] == "1.0.0-beta.2", f"update check: {info}")
-    ok.append("EPOCH: an old Beta 1.0 (3) update copy does not start over the new install; an old release on GitHub "
-              "is skipped and the newer Beta 1.0 (2) of this numbering is offered")
+    check(info and info["version"] == "1.0.0-beta.99", f"update check: {info}")
+    ok.append("EPOCH: an old-numbering update copy with a higher number does not start over the new install; an old "
+              "release on GitHub is skipped and the newer release of this numbering is offered")
 
 
 def main():

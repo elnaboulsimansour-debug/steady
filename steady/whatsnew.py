@@ -7,6 +7,23 @@ from . import theme as T
 from .icons import icon
 
 NOTES = [
+    ("layers", "Effects as layers", "Tap a preview tile to add an effect. Stack effects as layers: "
+                                                "reorder, hide, duplicate, time them on the clip, keyframe any setting, "
+                                                "or put them only on the person or the background. Plus 20 new effects: "
+                                                "strobe, super zoom, ASCII, pixel sort, oil paint, cartoon and more."),
+    ("sliders-horizontal", "Every effect is adjustable", "Press EDIT on any effect: position, size, angle, colour, speed "
+                                                        "and tempo - and choose where it shows, or drag it on the picture."),
+    ("sun", "Effects rebuilt, and 13 new", "Halation, bloom, mist, light rays and flares now glow like real film and "
+                                           "glass. New: RGB split, zoom hit, motion and spin blur, echo, liquid warp, light "
+                                           "sweep, lens blur, lens warp, cinematic focus, vignette, camera looks and ribbed glass."),
+    ("wand-sparkles", "Creative effects", "Collage, pixel art, colour splash, highlights only and mirror - for videos "
+                                          "and photos."),
+    ("layers", "Textures", "Liquid marble, coloured noise, light streaks, glitter, halftone, glitches, film burn, paper, "
+                           "prism and scan lines - all made here, nothing to download."),
+    ("audio-lines", "Effects on the beat", "Zoom pulse, beat flash, zoom hit, RGB split and glitch hit every beat - set "
+                                           "the tempo of your song."),
+    ("captions", "Big word captions", "The key word big in a bright gradient, the others small around it - in Arabic too. "
+                                      "Plus two new text styles: Purple pop and Lime pop."),
     ("list-checks", "Simple is now step by step", "Six guided steps: Open, Fix, Style, Text, Music, Export. Pro keeps the "
                                                 "full editor with every tool."),
     ("square-dashed", "Green screen and picture in picture", "Clean hair and edges and no green glow on people. Put a face "

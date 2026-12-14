@@ -54,7 +54,7 @@ ORDER = ["weave", "shake", "chroma", "vhs", "glitch", "halation", "bloom", "mist
 
 
 def active(fx):
-    return bool(fx) and any(v and k != "grain_size" for k, v in fx.items())
+    return bool(fx) and any(v and k != "grain_size" and "." not in str(k) for k, v in fx.items())
 
 
 def apply_stack(bgr, fx, i=0, fps=30.0, seed=7):
@@ -66,10 +66,15 @@ def apply_stack(bgr, fx, i=0, fps=30.0, seed=7):
         a = float(fx.get(k) or 0)
         if a <= 0:
             continue
+        p = _PRO.P(fx, k)
+        before = out
         if k == "grain":
             out = grain(out, a, fx.get("grain_size", DEFAULTS["grain_size"]), i, seed=seed)
+        elif k in PFUNCS:
+            out = PFUNCS[k](out, a, i, fps, p)
         else:
             out = FUNCS[k](out, a, i, fps)
+        out = _PRO.apply_area(before, out, k, p)
     return out
 
 
@@ -754,3 +759,74 @@ _i = ORDER.index("leak")
 ORDER[_i:_i] = ["glamour", "orton", "rays", "motion_glow", "streak", "star", "flare"]
 _i = ORDER.index("dust")
 ORDER[_i:_i] = ["scratches"]
+
+# Textures (textures.py): overlays like the packs editors trade online, made here; after light, before film grain
+from . import textures as _TX  # noqa: E402
+EFFECTS.extend(_TX.EFFECTS)
+KEYS[:] = [e[0] for e in EFFECTS]
+LABELS.update({e[0]: e[1] for e in _TX.EFFECTS})
+HELP.update({e[0]: e[4] for e in _TX.EFFECTS})
+VIDEO_ONLY.update(e[0] for e in _TX.EFFECTS if e[3])
+FUNCS.update(_TX.FUNCS)
+_i = ORDER.index("grain")
+ORDER[_i:_i] = _TX.ORDER
+
+# Creative effects (creative.py): collage, pixel art, colour splash, highlights only, mirror, beat zoom and flash
+from . import creative as _CR  # noqa: E402
+EFFECTS.extend(_CR.EFFECTS)
+KEYS[:] = [e[0] for e in EFFECTS]
+LABELS.update({e[0]: e[1] for e in _CR.EFFECTS})
+HELP.update({e[0]: e[4] for e in _CR.EFFECTS})
+VIDEO_ONLY.update(e[0] for e in _CR.EFFECTS if e[3])
+FUNCS.update(_CR.FUNCS)
+_i = ORDER.index("hdr")
+ORDER[_i:_i] = _CR.ORDER_EARLY
+_i = ORDER.index("letterbox")
+ORDER[_i:_i] = _CR.ORDER_LATE
+
+# Pro effects and effect settings (fx_pro.py): rebuilt light, lens and motion effects, new ones, and per-effect
+# settings stored as "key.setting" in the same dict (older versions ignore them)
+from . import fx_pro as _PRO  # noqa: E402
+PFUNCS = dict(_PRO.REPLACE)
+PFUNCS.update(_PRO.NEW_FUNCS)
+
+
+def _flare_p(bgr, amount, i, fps, p):
+    """Lens flare with Light from: the brightest light (as before) or a spot you pick."""
+    if p("src") < 0.5:
+        return flare(bgr, amount, i, fps)
+    f, sm, short = _light_in(bgr, 960)
+    h, w = f.shape[:2]
+    a = float(amount) / 100.0
+    e = _L.emission(sm, 0.90, 14.0)
+    x, y, power = p("x") / 100.0 * sm.shape[1], p("y") / 100.0 * sm.shape[0], 0.85
+    lay = _L.flare_layer(sm.shape[0], sm.shape[1], x, y, power)
+    pe = np.zeros_like(e)
+    cv2.circle(pe, (int(x), int(y)), max(2, int(short * 0.005)), (1.0, 1.0, 1.0), -1)
+    burst = _L._conv_fft(pe, _L.ray_kernel(int(short * 0.16), 8, 12.0, 0.14, 0.55)) * 0.35 * power
+    glow = _L.bloom_pyr(pe * 2.0, short, 0.9) * 0.5
+    return _L.finish(f, _L.up((lay + burst + glow) * a, h, w))
+
+
+PFUNCS["flare"] = _flare_p
+PFUNCS["pulse"] = lambda bgr, a, i, fps, p: _CR.pulse(bgr, a, i * p("bpm") / _CR.BPM, fps)
+PFUNCS["flash"] = lambda bgr, a, i, fps, p: _CR.flash(bgr, a, i * p("bpm") / _CR.BPM, fps)
+EFFECTS.extend(_PRO.NEW)
+KEYS[:] = [e[0] for e in EFFECTS]
+LABELS.update({e[0]: e[1] for e in _PRO.NEW})
+HELP.update({e[0]: e[4] for e in _PRO.NEW})
+VIDEO_ONLY.update(e[0] for e in _PRO.NEW if e[3])
+for _pk, _pf in PFUNCS.items():                     # plain calls (old code paths) still work, with default settings
+    FUNCS[_pk] = (lambda f, key: lambda bgr, a, i=0, fps=30.0: f(bgr, a, i, fps, _PRO.P({}, key)))(_pf, _pk)
+for _pk, _before in _PRO.NEW_ORDER:
+    ORDER.insert(ORDER.index(_before), _pk)
+# keep each group together in the panels: new effects sit with their group, Motion after Lens
+_GORDER = []
+for _e in EFFECTS:
+    if _e[2] not in _GORDER:
+        _GORDER.append(_e[2])
+_GORDER.remove("Motion")
+_GORDER.insert(_GORDER.index("Lens") + 1, "Motion")
+EFFECTS.sort(key=lambda e: _GORDER.index(e[2]))
+KEYS[:] = [e[0] for e in EFFECTS]
+PARAMS = _PRO.PARAMS

@@ -649,7 +649,11 @@ def effects(bgr, fx: Effects, scale=1.0):
         out = lens_blur(out, fx.lens_blur, fx.blur_focus, fx.blur_band, fx.blur_radial)
     if fx.glow:
         out = glow(out, fx.glow)
-    if fx.extra:
+    if fx.extra and isinstance(fx.extra.get("_layers"), list):   # effect layers (fx_layers.py)
+        from . import fx_layers as _FL
+        src = out
+        out = _FL.apply(out, _FL.clean(fx.extra["_layers"]), 0, 30.0, 0.0, None, lambda: _FL.photo_matte(src), photo=True)
+    elif fx.extra:
         from . import fx as _FX
         out = _FX.apply_stack(out, {k: v for k, v in fx.extra.items() if k not in _FX.VIDEO_ONLY}, 0)
     if fx.grain:

@@ -205,7 +205,19 @@ def plan_from_settings(st, d, look, cl=None, in_f=0, n=0):
     mk = d.get("mask")
     plan.grade = Grade(**gd) if isinstance(gd, dict) else gd
     plan.mask = Mask(**mk) if isinstance(mk, dict) else mk
-    plan.fx = merge_fx(d.get("fx_look"), d.get("fx"))
+    lay = d.get("fx_layers")
+    if isinstance(lay, list):                 # effect layers (fx_layers.py): the user's effects; "fx" is only the
+        from . import fx_layers as FL         # copy written for older versions, so only the look's effects stay here
+        lay = FL.clean(lay)
+        plan.fx = merge_fx(d.get("fx_look"), None)
+        if lay:
+            mattes = None
+            if FL.needs_matte(lay):
+                from . import video_bg as VB
+                mattes = VB.load(st.path)
+            plan.layers = (lay, in_f, mattes, (n / st.fps) if n else None)
+    else:
+        plan.fx = merge_fx(d.get("fx_look"), d.get("fx"))
     bg = d.get("bg") or {}
     if bg.get("mode") in ("blur", "colour", "dim", "image"):
         from . import video_bg as VB
@@ -225,12 +237,14 @@ def merge_fx(look_fx, user_fx):
     """A look's effects plus the user's own Effects sliders (added together, capped at 100)."""
     out = dict(look_fx or {})
     for k, v in (user_fx or {}).items():
-        if k == "grain_size":
+        if "." in str(k):                     # an effect setting ("rays.x"): the user's value, as it is
+            out[k] = v
+        elif k == "grain_size":
             if v:
                 out[k] = v
         elif v:
             out[k] = min(100.0, out.get(k, 0.0) + v)
-    return {k: v for k, v in out.items() if v}
+    return {k: v for k, v in out.items() if v or "." in str(k)}
 
 
 class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, MaxMixin, QWidget):
@@ -890,6 +904,8 @@ class Main(PhotoMode, GradePanel, StudioMixin, AIMixin, MaxMixin, QWidget):
         self.touch()
 
     def _mask_moved(self, cx, cy):
+        if self._fx_route_moved(cx, cy):          # an open effect's area or point, not the colour mask
+            return
         if self.cl is None:
             return
         g, m = self._cur_grade()

@@ -49,7 +49,7 @@ jobs:
       - name: Required tests
         run: |
           set -e
-          for t in tests_v3.py tests_v2.py tests_max.py tests_beta.py tests_beta2.py tests_beta3.py tests_update.py tests_mac_update.py tests_export.py \
+          for t in tests_v3.py tests_v2.py tests_max.py tests_beta.py tests_beta2.py tests_beta3.py tests_update.py tests_mac_update.py tests_creative.py tests_fxpro.py tests_layers.py tests_export.py \
                    tests_studio.py tests_text_ui.py tests_photo_ui.py tests_audio.py tests_project.py; do
             echo "::group::$t"
             python "$t" 2>&1 | tee "/tmp/$t.log"

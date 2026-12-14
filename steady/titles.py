@@ -655,6 +655,8 @@ PRESETS = [
     ("outline", "Outline", _p(family="Inter", weight=900, size=0.1, caps="upper", color="transparent", stroke=0.025,
                               stroke_color="#ffffff", shadow=False)),
     ("gradient", "Gradient", _p(family="Inter", weight=900, size=0.1, color="#ff6a3d", color2="#ffd23f", grad_angle=0)),
+    ("purple_pop", "Purple pop", _p(family="Poppins", weight=900, size=0.1, color="#a855f7", color2="#ec4899", grad_angle=0)),
+    ("lime_pop", "Lime pop", _p(family="Poppins", weight=900, size=0.1, color="#d9f99d", color2="#facc15", grad_angle=0)),
     ("neon", "Neon", _p(family="Inter", weight=600, size=0.07, caps="upper", tracking=0.12, color="#7df9ff",
                         glow=0.9, glow_color="#2bd8ff", shadow=False)),
     ("script", "Signature", _p(family="Great Vibes", weight=400, size=0.11, bold=False, tracking=0.0)),

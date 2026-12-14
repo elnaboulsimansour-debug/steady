@@ -249,6 +249,7 @@ class Plan:
     grade: object = None            # grade.Grade - colour grading, applied after the geometry
     mask: object = None             # grade.Mask - where the grade lands, or a local blur/darken/...
     fx: dict = field(default_factory=dict)   # fx.py creative effects {key: 0..100}, applied last
+    layers: object = None           # (layers, in_f, mattes or None, clip seconds): fx_layers.py effect layers, after fx
     bg: object = None               # (mattes, mode, amount, colour, image): video_bg.py background replacement
     chroma: object = None           # (settings, in_f, cache): chroma.py green screen
     pip: object = None              # (settings, in_f, chroma settings): pip.py picture in picture
@@ -632,6 +633,14 @@ class Stabilizer:
         if p.fx:
             from .fx import apply_stack
             out = apply_stack(out, p.fx, i, self.fps)
+        if p.layers is not None and p.layers[0]:
+            from . import fx_layers as FL
+            lay, in_f, mattes, dur = p.layers
+            mf = None
+            if mattes is not None:
+                from . import video_bg as VB
+                mf = (lambda: VB.frame_matte(mattes, i))
+            out = FL.apply(out, lay, i, self.fps, (i - in_f) / self.fps, dur, mf)
         if p.pip is not None:                            # last, so the inset is not graded or moved with the clip
             from . import pip as PIP
             out = PIP.apply(out, p.pip[0], (i - p.pip[1]) / self.fps, p.pip[2])

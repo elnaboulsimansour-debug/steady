@@ -58,6 +58,7 @@ class PhotoMode:
         pp.cutOut.connect(self.photo_cutout)
         pp.looks.extra_render = lambda src, n: P.develop(src, P.apply_preset(n, src))
         self._looks_src_id = None
+        pp.fx_host = _PhotoFxHost(self)
         pp.showMask.connect(lambda on: self._show_mask(on, pin=on))
         pp.bandChanged = self._photo_band_changed
         pp.regionChanged = self._photo_band_changed
@@ -133,6 +134,29 @@ class PhotoMode:
     def photo_edit(self):
         ed = self.cl.settings.get("photo_edit")
         return P.PhotoEdit.from_dict(ed) if ed else P.PhotoEdit()
+
+    # ---- effect layers (fx_browser.FxPanel in the Effects tab), stored in fx.extra["_layers"]
+    def _photo_fx_layers(self):
+        if self.cl is None:
+            return []
+        extra = self.photo_edit().fx.extra
+        lay = extra.get("_layers")
+        if isinstance(lay, list):
+            return lay
+        from . import fx_layers as FL
+        return FL.from_fx({k: v for k, v in extra.items() if k not in ("grain", "grain_size")})
+
+    def _photo_fx_set_layers(self, layers):
+        if self.cl is None:
+            return
+        from . import fx_layers as FL
+        from . import fx as FX
+        ed = self.photo_edit()
+        keep = {k: v for k, v in ed.fx.extra.items()            # anything else kept in extra (e.g. the angle)
+                if k != "_layers" and k not in FX.KEYS and "." not in str(k)}
+        ed.fx.extra = dict(keep, **FL.flat(layers), _layers=layers)   # the flat copy is for older versions
+        self.store_photo_edit(ed)
+        self.photo_p.changed.emit()
 
     def store_photo_edit(self, ed, label=None):
         d = ed.dict()
@@ -355,6 +379,7 @@ class PhotoMode:
             s("f_bg_blur", ed.fx.bg_blur)
             for key in [k[2:] for k in pp.sliders if k.startswith("x_")]:
                 s("x_" + key, ed.fx.extra.get(key, 0))
+            pp.reload_fx_boxes()
             pp.looks.set_current(ed.fx.look, ed.fx.look_s)
             src = self.photo_src() if hasattr(self, "photo_src") else None
             if src is not None and id(src) != self._looks_src_id:
@@ -996,3 +1021,36 @@ class PhotoMode:
         a = FX.local_alpha(lc, small)
         self.pv.set_mask_overlay(a)
 
+
+
+class _PhotoFxHost:
+    """What the Effects panel needs from the window, for a photo."""
+
+    def __init__(self, w):
+        self.w = w
+
+    def get_layers(self):
+        return self.w._photo_fx_layers()
+
+    def set_layers(self, layers):
+        self.w._photo_fx_set_layers(layers)
+
+    def frame(self):
+        from .grade_panel import shown_frame
+        return shown_frame(self.w)
+
+    def time_now(self):
+        return 0.0
+
+    def duration(self):
+        return None
+
+    def show_handle(self, h):
+        self.w._fx_show_handle(h)
+
+    def person_ready(self):
+        from . import bgremove as BG
+        return BG.available()
+
+    def find_person(self):
+        self.w._fx_find_person()
